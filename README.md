@@ -11,12 +11,13 @@ Abre **`index.html`** con doble clic. No hay build step, servidor ni dependencia
 - Laboratorio actual: `exercises/dia-04-ejercicios.html`
 - Solución y rúbrica: `solutions/dia-04-solucion.html`
 - Día 05 publicado: `lessons/dia-05-ingesta-incremental.html` · `exercises/dia-05-ejercicios.html` · `solutions/dia-05-solucion.html`
+- Día 06 publicado: `lessons/dia-06-dataflow-gen2.html` · `exercises/dia-06-ejercicios.html` · `solutions/dia-06-solucion.html`
 
 ## Estado
 
-Los **Días 1–3** se completaron en el cuaderno anterior: mapa mental de Fabric, OneLake y capacity/gobierno. Esta edición visual retoma en el **Día 4 — Data Factory pipelines I** y ya publica el **Día 5 — Ingesta incremental y conectividad real**.
+Los **Días 1–3** se completaron en el cuaderno anterior: mapa mental de Fabric, OneLake y capacity/gobierno. Esta edición visual retoma en el **Día 4 — Data Factory pipelines I** y ya publica los **Días 5 y 6**.
 
-- Día actual: **04 / 24** (sesión pendiente); **Día 05 publicado** para preparación
+- Día actual: **04 / 24** (sesión pendiente); **Días 05 y 06 publicados** para preparación
 - Formato: HTML autocontenido, tema claro/oscuro, responsive, sin CDN
 - Proyecto: **RetailOps 360**
 - Certificación: **DP-700 no agendada**; es una consecuencia del curso, no un requisito
@@ -57,10 +58,13 @@ Microsoft Fabric/
 │   └── course.js
 ├── lessons/dia-04-data-factory-pipelines-i.html
 ├── lessons/dia-05-ingesta-incremental.html
+├── lessons/dia-06-dataflow-gen2.html
 ├── exercises/dia-04-ejercicios.html
 ├── exercises/dia-05-ejercicios.html
+├── exercises/dia-06-ejercicios.html
 ├── solutions/dia-04-solucion.html
 ├── solutions/dia-05-solucion.html
+├── solutions/dia-06-solucion.html
 ├── datasets/
 │   ├── generate_retailops.py
 │   └── README.md
@@ -81,18 +85,18 @@ Microsoft Fabric/
 
 ## Generar las siguientes sesiones
 
-Cuando cierres el Día 4, dicta el Día 5. Para generar el Día 6:
+Cuando cierres el Día 4, dicta el Día 5; después, el Día 6. Para generar el Día 7:
 
 ```text
-/dia-fabric 6
+/dia-fabric 7
 ```
 
-O pide: “usa fabric-day-generator para el Día 6”. El skill lee el día anterior, genera lección, laboratorio y solución HTML, actualiza la portada y valida los enlaces.
+O pide: “usa fabric-day-generator para el Día 7”. El skill lee el día anterior, genera lección, laboratorio y solución HTML, actualiza la portada y valida los enlaces.
 
 Validador manual:
 
 ```bash
-python .opencode/skills/fabric-day-generator/scripts/check_day.py 5
+python .opencode/skills/fabric-day-generator/scripts/check_day.py 6
 ```
 
 ## DP-700
@@ -111,4 +115,4 @@ El curso no memoriza la interfaz: construye y opera el proyecto. El examen valid
 - [Data Factory overview](https://learn.microsoft.com/en-us/fabric/data-factory/data-factory-overview)
 - [DP-700 study guide](https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/dp-700)
 
-**Documentación verificada:** 2026-11-24. Fabric cambia con frecuencia; revisa release notes y `ms.date` antes de fijar una lección.
+**Documentación verificada:** 2026-11-30. Fabric cambia con frecuencia; revisa release notes y `ms.date` antes de fijar una lección.

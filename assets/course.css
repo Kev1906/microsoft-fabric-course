@@ -376,7 +376,6 @@ samp {
 
 .side-link.is-complete {
   color: var(--muted);
-  opacity: 0.8;
 }
 
 .side-link.is-complete::after {

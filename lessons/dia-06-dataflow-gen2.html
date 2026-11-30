@@ -1,0 +1,2038 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Día 06 · Dataflow Gen2: cuándo sí y cuándo no · RetailOps 360</title>
+  <meta name="description" content="Sesión 6 del Microsoft Fabric Master Course: Dataflow Gen2, Power Query M, query folding, staging, Fast Copy, destinos, write modes, incremental refresh, límites y decisión frente a notebook y T-SQL.">
+  <link rel="stylesheet" href="../assets/course.css">
+  <script>
+    try {
+      var t = localStorage.getItem("fabric-theme");
+      if (t) document.documentElement.dataset.theme = t;
+      else if (matchMedia("(prefers-color-scheme: dark)").matches) {
+        document.documentElement.dataset.theme = "dark";
+      }
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+  <div class="reading-progress" id="readingProgress" aria-hidden="true"></div>
+
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="../index.html">
+        <span class="brand-mark">R3</span>
+        <span>
+          <strong>RetailOps 360</strong>
+          <small>Fabric Master Course</small>
+        </span>
+      </a>
+
+      <nav class="side-nav" aria-label="Navegación del curso">
+        <p class="nav-label">Curso</p>
+        <a class="side-link" href="../index.html">Portada del curso</a>
+
+        <p class="nav-label">Fase 0 · Completada</p>
+        <span class="side-link is-complete">Días 01–03 · Fundamentos</span>
+
+        <p class="nav-label">Fase 1 · Ingesta</p>
+        <a class="side-link" href="dia-04-data-factory-pipelines-i.html">Día 04 · Pipelines I</a>
+        <a class="side-link" href="dia-05-ingesta-incremental.html">Día 05 · Ingesta incremental</a>
+        <a class="side-link is-active" href="dia-06-dataflow-gen2.html" aria-current="page">Día 06 · Dataflow Gen2</a>
+        <a class="side-link side-link--sub is-active" href="dia-06-dataflow-gen2.html">Lección</a>
+        <a class="side-link side-link--sub" href="../exercises/dia-06-ejercicios.html">Laboratorio</a>
+        <a class="side-link side-link--sub" href="../solutions/dia-06-solucion.html">Solución</a>
+        <a class="side-link is-locked" href="#" aria-disabled="true" tabindex="-1">Día 07 · Spark en Fabric</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <p class="sidebar-note">Sesión 6 de 24. 2.5–3 h. Low-code con criterio, no low-code por defecto.</p>
+        <button class="theme-toggle" type="button" aria-label="Cambiar tema" aria-pressed="false">
+          <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+          <span class="theme-toggle__label">Oscuro</span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="main" id="contenido">
+      <div class="topbar">
+        <div class="crumbs">
+          <span>Fase 1</span><span aria-hidden="true">/</span><span>Día 06</span><span aria-hidden="true">/</span><strong>Lección</strong>
+        </div>
+        <div class="topbar-meta">
+          <span class="read-time">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            2.5–3 h
+          </span>
+          <button class="theme-toggle" type="button" aria-label="Cambiar tema" aria-pressed="false">
+            <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+            <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+            <span class="theme-toggle__label">Oscuro</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="page-grid">
+        <article class="article">
+          <header class="hero">
+            <div class="hero-ornament" aria-hidden="true">06</div>
+            <ul class="eyebrow">
+              <li class="chip chip--accent">Día 06</li>
+              <li class="chip">Fase 1 · Ingesta</li>
+              <li class="chip">DP-700 · Dataflows vs notebooks vs T-SQL</li>
+              <li class="chip chip--soft">2.5–3 h</li>
+            </ul>
+            <h1>El low-code no es un atajo. <em>Es una decisión de arquitectura.</em></h1>
+            <p class="lede">
+              Hoy aprendes a usar Dataflow Gen2 sin convertirlo en el martillo universal.
+              Entenderás dónde se ejecuta realmente cada transformación, por qué un refresh
+              puede tardar el doble, qué le hace una tabla a Power BI cuando cambias el
+              esquema y cuándo el problema pide un notebook o T-SQL. El entregable es
+              <code>df_customers</code>, pero la habilidad es saber cuándo no construirlo.
+            </p>
+
+            <ul class="goals">
+              <li>Explicar el modelo de ejecución: Power Query M, query folding, staging y Fast Copy.</li>
+              <li>Elegir destino, update method y schema sin romper el consumo downstream.</li>
+              <li>Distinguir refresh completo, incremental por buckets y append idempotente.</li>
+              <li>Comparar Dataflow, notebook y T-SQL con volumen, complejidad, skills y operación.</li>
+              <li>Construir y operar <code>df_customers</code> con evidencia, límites y plan de fallo.</li>
+            </ul>
+
+            <div class="hero-actions">
+              <a class="btn btn--primary" href="#recuperacion">
+                Empezar la sesión
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </a>
+              <a class="btn btn--ghost" href="../exercises/dia-06-ejercicios.html">Ir al laboratorio</a>
+            </div>
+
+            <div class="tldr">
+              <p class="tldr__label">En 30 segundos</p>
+              <p><strong>Dataflow Gen2 es Power Query M con destinos, refresh y gobierno.</strong> No es un notebook con colores ni un orquestador.</p>
+              <p><strong>La transformación ocurre en la fuente si hace folding; si no, viaja a un staging Lakehouse/Warehouse.</strong> Ahí se decide tu factura y tu latencia.</p>
+              <p><strong>Replace no es lo mismo que Append, y fixed schema no es lo mismo que dynamic schema.</strong> El segundo puede borrar relaciones y medidas de tu modelo.</p>
+              <p><strong>Incremental refresh no es CDC.</strong> Procesa buckets, reemplaza por bucket y no captura deletes por sí solo.</p>
+            </div>
+            <p class="meta-note">Docs verificadas: 2026-11-30 · Dataflow Gen2: GA · Dataflow Gen2 con CI/CD y Git: estándar para items nuevos desde abril de 2026 · Destinos Google BigQuery y Amazon S3: Preview · Incremental refresh: soportado en Lakehouse, Warehouse y Azure SQL Database · Copilot: no disponible en trial y fuera del camino crítico.</p>
+          </header>
+
+          <!-- 00 -->
+          <section class="section" id="recuperacion">
+            <div class="section-head">
+              <span class="section-index">00</span>
+              <h2>Recuperación activa: lo que ya debes tener</h2>
+            </div>
+
+            <p>
+              El Día 5 te enseñó a mover solo lo que cambió y a no duplicar al re-ejecutar.
+              Hoy cambias de motor, no de principio: cualquier herramienta que escriba en
+              una tabla debe responder las mismas preguntas de estado, esquema y operación.
+              Responde sin mirar apuntes.
+            </p>
+
+            <div class="quiz">
+              <p class="quiz__label">5 preguntas · 10 minutos</p>
+              <details class="reveal">
+                <summary>1. ¿Qué decide un pipeline y qué decide un notebook?</summary>
+                <div class="reveal__body">
+                  <p>El <strong>pipeline</strong> decide orden, dependencias, parámetros, reintentos y rutas de fallo. El <strong>notebook</strong> decide transformación: joins, ventanas, calidad, SCD2 o lógica de negocio. Un dataflow también transforma, pero con un modelo de ejecución distinto: Power Query M y destinos declarativos.</p>
+                </div>
+              </details>
+              <details class="reveal">
+                <summary>2. ¿Por qué la ventana incremental es <code>old &lt; updated_at &lt;= new</code>?</summary>
+                <div class="reveal__body">
+                  <p>El límite inferior es abierto para no reprocesar el último valor ya conocido; el superior es cerrado para incluir la fila exactamente en el máximo. Con <code>&gt;=</code> en el inferior, el borde se repite; con <code>&lt;</code> en el superior, puedes dejar fuera la fila del máximo.</p>
+                </div>
+              </details>
+              <details class="reveal">
+                <summary>3. El MERGE termina, pero falla la actualización del watermark. ¿Se pierde o se duplica?</summary>
+                <div class="reveal__body">
+                  <p>Ninguno de los dos, si el MERGE es idempotente: el siguiente run reprocesa la misma ventana y vuelve a dejar el mismo resultado. Si el destino fuera Append, el rerun duplicaría. El orden y el write mode son el diseño.</p>
+                </div>
+              </details>
+              <details class="reveal">
+                <summary>4. ¿Qué no detecta un watermark y cuál es la alternativa?</summary>
+                <div class="reveal__body">
+                  <p>No detecta <strong>deletes</strong>. Una fila borrada en el origen no aparece en la comparación. Alternativas: CDC si el origen lo soporta, o reconciliación periódica por clave (anti-join) con su latencia y costo documentados.</p>
+                </div>
+              </details>
+              <details class="reveal">
+                <summary>5. ¿Por qué un retry no arregla una carga no idempotente?</summary>
+                <div class="reveal__body">
+                  <p>Porque repite la escritura, no cambia su semántica. Si el primer intento dejó filas a medias y escribes con Append, el segundo añade más. El retry contiene fallos transitorios; la idempotencia se diseña con clave, MERGE o staging.</p>
+                </div>
+              </details>
+            </div>
+
+            <div class="callout callout--staff">
+              <div class="callout__icon" aria-hidden="true">★</div>
+              <div>
+                <p class="callout__title">Si fallaste dos o más</p>
+                <p>
+                  Vuelve al Día 5 antes de seguir. Hoy vas a cambiar de herramienta, pero
+                  las preguntas siguen siendo las mismas: qué se escribe, qué pasa si
+                  vuelves a ejecutar, qué esquema espera el consumidor y cómo te enteras
+                  cuando falla. Sin eso, Dataflow Gen2 solo será una interfaz cómoda.
+                </p>
+              </div>
+            </div>
+
+            <div class="agenda" aria-label="Agenda de la sesión">
+              <div class="agenda__item">
+                <span class="agenda__time">00–25 min</span>
+                <strong>Recuperación + gancho</strong>
+                <small>Preguntas, incidente y predicción.</small>
+              </div>
+              <div class="agenda__item">
+                <span class="agenda__time">25–85 min</span>
+                <strong>Modelo + teoría</strong>
+                <small>Folding, staging, destinos, refresh y límites.</small>
+              </div>
+              <div class="agenda__item">
+                <span class="agenda__time">85–165 min</span>
+                <strong>Demo + laboratorio</strong>
+                <small><code>df_customers</code>, refreshes y comparación.</small>
+              </div>
+              <div class="agenda__item">
+                <span class="agenda__time">165–180 min</span>
+                <strong>Senior + entrevista</strong>
+                <small>Trade-offs, decisión y teach-back.</small>
+              </div>
+            </div>
+          </section>
+
+          <!-- 01 -->
+          <section class="section" id="gancho">
+            <div class="section-head">
+              <span class="section-index">01</span>
+              <h2>El dataflow que multiplicó los clientes por seis</h2>
+            </div>
+
+            <p>
+              RetailOps tiene 800.000 clientes en el CRM. Cada día, el sistema exporta un
+              snapshot completo. Un analista de marketing construye <code>df_customers</code>
+              para limpiar correos, normalizar países y quitar duplicados. Elige
+              <strong>Append</strong> porque “no quiero perder el histórico” y programa el
+              refresh cada cuatro horas. El dataflow termina en verde todas las veces.
+            </p>
+            <p>
+              Una semana después, la tabla tiene 33,6 millones de filas: 800.000 por seis
+              refrescos al día durante siete días. El dashboard de Customer 360 dice que hay
+              4,8 millones de clientes activos. Marketing lanza una campaña de recuperación
+              a 4,8 millones de personas y envía seis correos al mismo cliente. El equipo
+              discute si el CRM está mal. El CRM nunca cambió.
+            </p>
+
+            <div class="callout callout--story">
+              <div class="callout__icon" aria-hidden="true">◆</div>
+              <div>
+                <p class="callout__title">Lo que un senior ve</p>
+                <p>
+                  No fue “un error del dataflow”. Fue una decisión de write mode sin modelo
+                  de datos: un snapshot completo no se appendea sin clave; se reemplaza o se
+                  mergea. Y un refresh cada cuatro horas no es una decisión de frescura: es
+                  una decisión de costo y de semántica. El verde del refresh solo dice que
+                  el motor terminó, no que el dato sea correcto.
+                </p>
+              </div>
+            </div>
+
+            <div class="quiz">
+              <p class="quiz__label">Antes de leer la teoría</p>
+              <p>¿Cuál es la primera decisión que debería haber tomado el analista?</p>
+              <details class="reveal">
+                <summary>Ver las cuatro decisiones mínimas</summary>
+                <div class="reveal__body">
+                  <ol>
+                    <li><strong>¿La fuente es snapshot o delta?</strong> Un snapshot completo se reemplaza; un delta se appendea o se mergea.</li>
+                    <li><strong>¿Cuál es la clave?</strong> <code>customer_id</code>. Sin clave no hay deduplicación ni merge posible.</li>
+                    <li><strong>¿Quién consume la tabla?</strong> Si Power BI tiene relaciones y medidas, el esquema y el drop/recreate importan.</li>
+                    <li><strong>¿Cuál es la frescura real?</strong> Si el CRM exporta una vez al día, refrescar cada cuatro horas no añade datos: añade costo y duplicados.</li>
+                  </ol>
+                  <p>
+                    Ninguna es “elegir Dataflow”. Son decisiones de contrato de datos.
+                    Dataflow Gen2 solo las ejecuta.
+                  </p>
+                </div>
+              </details>
+            </div>
+          </section>
+
+          <!-- 02 -->
+          <section class="section" id="modelo">
+            <div class="section-head">
+              <span class="section-index">02</span>
+              <h2>El modelo mental: dos cocinas y una receta</h2>
+            </div>
+
+            <p>
+              Imagina que encargas una comida. La receta es tuya, pero hay dos cocinas
+              posibles: la del proveedor, que ya tiene los ingredientes y puede picarlos
+              antes de enviarlos, o la tuya, donde llegan las cajas y tú preparas. La comida
+              final es la misma; el tiempo, el transporte y el costo no.
+            </p>
+            <p>
+              En Dataflow Gen2, la <strong>receta</strong> es la query de Power Query M. La
+              <strong>cocina del proveedor</strong> es el <em>query folding</em>: la
+              transformación se traduce a SQL y se ejecuta en la fuente. La
+              <strong>cocina tuya</strong> es el <em>staging</em>: Fabric trae los datos a un
+              Lakehouse/Warehouse interno y transforma allí. Si la receta no se puede
+              delegar, pagas el transporte.
+            </p>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">En la cocina</th>
+                    <th scope="col">En Dataflow Gen2</th>
+                    <th scope="col">Qué decide</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Receta</th>
+                    <td>Query M</td>
+                    <td>Qué transformaciones se aplican y en qué orden.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Cocina del proveedor</th>
+                    <td>Query folding</td>
+                    <td>Si el trabajo se ejecuta en la fuente y solo viaja el resultado.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Cocina propia</th>
+                    <td>Staging Lakehouse/Warehouse</td>
+                    <td>Si Fabric trae los datos y transforma con su cómputo.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Plato terminado</th>
+                    <td>Data destination</td>
+                    <td>Dónde y cómo se publica: tabla, archivo, modo y esquema.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Repetir el pedido</th>
+                    <td>Refresh</td>
+                    <td>Cuándo se vuelve a ejecutar y qué se reemplaza o appendea.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Camarero</th>
+                    <td>Pipeline / schedule</td>
+                    <td>Quién orquesta, espera, reintenta y avisa.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">Si solo te llevas una idea</p>
+                <p>
+                  <strong>Dataflow Gen2 no es “un notebook fácil”.</strong> Es un motor
+                  declarativo de transformación con un contrato de ejecución: folding,
+                  staging, destino y refresh. Si no entiendes dónde ocurre el trabajo, no
+                  puedes explicar por qué tarda, por qué cuesta o por qué el esquema cambió.
+                </p>
+              </div>
+            </div>
+
+            <div class="arch">
+              <div class="arch__layer">
+                <p class="arch__label">Fuente</p>
+                <div class="arch__boxes">
+                  <div class="arch__box">CRM CSV<small>snapshot diario</small></div>
+                  <div class="arch__box">SQL / API<small>tablas y servicios</small></div>
+                  <div class="arch__box">Excel / SharePoint<small>archivos de negocio</small></div>
+                </div>
+              </div>
+              <div class="arch__arrow" aria-hidden="true">↓</div>
+              <div class="arch__layer">
+                <p class="arch__label">Query M · ¿hace folding?</p>
+                <div class="arch__boxes">
+                  <div class="arch__box arch__box--accent">Sí: trabajo en la fuente<small>solo viaja el resultado</small></div>
+                  <div class="arch__box arch__box--amber">No: staging<small>Fabric trae y transforma</small></div>
+                </div>
+              </div>
+              <div class="arch__arrow" aria-hidden="true">↓</div>
+              <div class="arch__layer">
+                <p class="arch__label">Destino y contrato</p>
+                <div class="arch__boxes">
+                  <div class="arch__box arch__box--teal">Lakehouse<small>tabla o archivo</small></div>
+                  <div class="arch__box arch__box--teal">Warehouse<small>staging obligatorio</small></div>
+                  <div class="arch__box">Otros<small>SQL, KQL, SharePoint</small></div>
+                </div>
+              </div>
+              <div class="arch__arrow" aria-hidden="true">↓</div>
+              <div class="arch__layer">
+                <p class="arch__label">Consumo</p>
+                <div class="arch__boxes">
+                  <div class="arch__box">Notebook<small>SCD2 y limpieza profunda</small></div>
+                  <div class="arch__box">Power BI<small>modelo semántico</small></div>
+                  <div class="arch__box arch__box--amber">Pipeline<small>orden, alertas, reintentos</small></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="quiz">
+              <p class="quiz__label">Predice</p>
+              <p>Una query filtra y renombra columnas de una tabla SQL. Otra añade una columna calculada con una función M que la fuente no entiende. ¿Cuál se ejecuta en la fuente y cuál viaja a staging?</p>
+              <details class="reveal">
+                <summary>Ver razonamiento</summary>
+                <div class="reveal__body">
+                  <span class="answer answer--yes">Depende del folding, no del nombre del paso</span>
+                  <p>
+                    El filtro y el rename suelen poder plegarse a SQL; la función M que la
+                    fuente no reconoce rompe el folding en ese paso. A partir de ahí, Fabric
+                    puede traer los datos al staging y continuar allí. La pregunta correcta
+                    no es “¿qué paso es?”, sino “¿el motor puede traducir este paso al
+                    origen?”. Mira el indicador de folding y el plan, no la intuición.
+                  </p>
+                </div>
+              </details>
+            </div>
+          </section>
+
+          <!-- 03 -->
+          <section class="section" id="teoria">
+            <div class="section-head">
+              <span class="section-index">03</span>
+              <h2>Teoría esencial: qué es, cómo ejecuta y qué promete</h2>
+            </div>
+
+            <p>
+              Dataflow Gen2 es la versión moderna de Power BI Dataflow dentro de Fabric.
+              Usa Power Query M para conectarse a cientos de fuentes, aplicar más de 300
+              transformaciones y escribir en uno o varios destinos. Su valor no es “no
+              escribir código”: es que el mismo motor, el mismo lenguaje y el mismo modelo
+              de refresh funcionan para analistas y para ingenieros, con gobierno y CI/CD.
+            </p>
+
+            <h3>Qué es y qué no es</h3>
+            <div class="grid grid--2">
+              <div class="card">
+                <span class="card__kicker">Sí es</span>
+                <h3>Un motor de transformación declarativo</h3>
+                <p>
+                  Queries M, conexiones, parámetros, staging, Fast Copy, destinos múltiples,
+                  refresh programado, incremental refresh, historial y logs. Se integra con
+                  pipelines mediante la actividad Dataflow.
+                </p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">No es</span>
+                <h3>Un orquestador ni un notebook</h3>
+                <p>
+                  No sustituye un pipeline para dependencias, ramas de fallo o reintentos
+                  complejos. No sustituye Spark para SCD2, ventanas grandes, tests unitarios
+                  o lógica que necesita código y librerías. Y no es streaming.
+                </p>
+              </div>
+            </div>
+
+            <p>
+              La consecuencia práctica: un dataflow puede ser la pieza correcta para
+              <strong>ingerir y limpiar</strong> datos de fuentes diversas, pero no debería
+              ser la única pieza de una plataforma. En RetailOps, el patrón sano es
+              Dataflow para bronze/silver temprano, notebook o T-SQL para la publicación
+              con historia y reglas complejas, y pipeline para orquestar.
+            </p>
+
+            <h3>Anatomía de un dataflow</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Pieza</th>
+                    <th scope="col">Qué controla</th>
+                    <th scope="col">Qué revisar antes de publicar</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Query</th>
+                    <td>La receta M: origen, pasos, tipos y columnas.</td>
+                    <td>Que el resultado tenga la granularidad y la clave que espera el destino.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Connection</th>
+                    <td>Endpoint, tipo de conector, autenticación y credenciales.</td>
+                    <td>Owner, permisos mínimos, quién más la usa y qué pasa si cambia.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Data destination</th>
+                    <td>Tabla/archivo, update method y schema options.</td>
+                    <td>Replace vs Append, fixed vs dynamic, relaciones y medidas downstream.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Staging</th>
+                    <td>Si el motor usa el Lakehouse/Warehouse interno de Fabric.</td>
+                    <td>Si la query no pliega, el staging es tu cocina; si pliega, puede ser overhead.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Fast Copy</th>
+                    <td>Ruta de movimiento de alta velocidad cuando no hay transformaciones que la bloqueen.</td>
+                    <td>Separar movimiento y transformación si quieres conservarla.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Refresh</th>
+                    <td>Manual, programado o incremental por buckets.</td>
+                    <td>Frecuencia real del origen, SLA, costo y qué se reemplaza.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Parameters</th>
+                    <td>Valores reutilizables por entorno o por ejecución.</td>
+                    <td>Que no guarden secretos y que el pipeline pueda pasarlos.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>Query folding: la primera pregunta de performance</h3>
+            <p>
+              Query folding significa que Power Query traduce tus pasos a una consulta que
+              el origen ejecuta. Si el origen es SQL y el paso es un filtro, una selección
+              de columnas o una agregación soportada, el trabajo ocurre allí y solo viaja el
+              resultado. Si el paso no se puede traducir, el motor tiene que traer más datos
+              y continuar en Fabric.
+            </p>
+            <p>
+              El indicador de folding en el editor te dice si los pasos siguen plegándose.
+              No es un adorno: es la diferencia entre “leí 200.000 filas” y “leí 200
+              millones para quedarme con 200.000”. Un paso que rompe el folding puede
+              arruinar el beneficio de todos los anteriores.
+            </p>
+
+            <div class="callout callout--warn">
+              <div class="callout__icon" aria-hidden="true">!</div>
+              <div>
+                <p class="callout__title">Folding no es binario para siempre</p>
+                <p>
+                  Un paso puede plegarse en el editor y no plegarse al validar la definición
+                  final, o al revés. La recomendación práctica es habilitar la validación de
+                  folding en incremental refresh y revisar el indicador después de cada
+                  cambio relevante. No asumas que “ayer plegaba” sigue plegando hoy.
+                </p>
+              </div>
+            </div>
+
+            <h3>Staging y Fast Copy: dónde se mueve el dato</h3>
+            <p>
+              Dataflow Gen2 crea un <strong>staging Lakehouse</strong> y un
+              <strong>staging Warehouse</strong> internos. Cuando una query no pliega, el
+              motor escribe resultados intermedios allí y sigue transformando con cómputo de
+              Fabric. Cuando el destino es Lakehouse o un destino no warehouse, el staging
+              suele estar desactivado por defecto para evitar ese viaje extra. Cuando el
+              destino es Warehouse, el staging es <strong>obligatorio</strong> y solo se
+              soporta en el mismo workspace.
+            </p>
+            <p>
+              <strong>Fast Copy</strong> es una ruta de movimiento de alta velocidad que
+              funciona mejor cuando no hay transformaciones que la bloqueen. Si mezclas
+              Fast Copy con pasos que no pliegan, puedes perderla. El patrón recomendado es
+              separar la query de movimiento de la query de transformación: una landing
+              rápida y una segunda query que limpia sobre datos ya staged.
+            </p>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Situación</th>
+                    <th scope="col">Qué hace el motor</th>
+                    <th scope="col">Consecuencia</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Query pliega y destino Lakehouse</th>
+                    <td>Empuja el trabajo a la fuente y escribe el resultado.</td>
+                    <td>Menos datos en vuelo; el staging puede no aportar.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Query no pliega y destino Lakehouse</th>
+                    <td>Trae datos al staging y transforma allí.</td>
+                    <td>Más movimiento y consumo; revisa si puedes reordenar pasos.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Destino Warehouse</th>
+                    <td>Staging obligatorio; escritura en el mismo workspace.</td>
+                    <td>No puedes cargar a un Warehouse de otro workspace desde el dataflow.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Fast Copy + transformación no plegable</th>
+                    <td>La transformación puede desactivar Fast Copy.</td>
+                    <td>Separa movimiento y limpieza en dos queries.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Staging desactivado en Warehouse</th>
+                    <td>El destino avisa y no permite configurarlo.</td>
+                    <td>Activa staging antes de añadir el destino.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>Destinos, write mode y esquema: el contrato que rompe dashboards</h3>
+            <p>
+              Dataflow Gen2 puede escribir en Lakehouse (tablas o archivos), Warehouse,
+              Fabric SQL Database, KQL Database, Azure SQL, Azure Data Explorer, ADLS Gen2,
+              Snowflake, PostgreSQL, SharePoint y otros. Google BigQuery y Amazon S3 están
+              en Preview. La lista importa menos que las tres decisiones que tomas por
+              destino:
+            </p>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Decisión</th>
+                    <th scope="col">Opciones</th>
+                    <th scope="col">Qué significa de verdad</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Update method</th>
+                    <td>Replace / Append</td>
+                    <td>Replace borra y reescribe el destino en cada refresh; Append añade sin deduplicar. Append + snapshot completo = duplicados.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Schema on publish</th>
+                    <td>Dynamic / Fixed</td>
+                    <td>Dynamic permite cambios y puede borrar/recrear la tabla; Fixed falla si el esquema cambia y conserva relaciones y medidas.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Managed settings</th>
+                    <td>Automático / Manual</td>
+                    <td>Automático usa Replace, mapeo gestionado y drop/recreate. Manual te da control de columnas y tipo.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Table target</th>
+                    <td>Nueva / existente</td>
+                    <td>Una tabla nueva se recrea si la borras; una existente no se recrea y puede fallar si desaparece.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="callout callout--warn">
+              <div class="callout__icon" aria-hidden="true">!</div>
+              <div>
+                <p class="callout__title">El drop/recreate que nadie ve en el refresh</p>
+                <p>
+                  Con ajustes automáticos o schema dinámico, un cambio de columna puede
+                  hacer que Dataflow Gen2 borre y recree la tabla. El refresh termina en
+                  verde, pero las relaciones y medidas que Power BI tenía sobre esa tabla
+                  pueden desaparecer. En Warehouse solo se soporta <strong>fixed schema</strong>.
+                  Si el destino lo consume un modelo semántico, fija el esquema y publica
+                  cambios de forma coordinada.
+                </p>
+              </div>
+            </div>
+
+            <h3>Refresh completo e incremental refresh</h3>
+            <p>
+              Un refresh completo vuelve a ejecutar la query y aplica el update method al
+              destino. Es simple y fácil de reconciliar, pero paga el costo de leer y
+              reescribir todo. El <strong>incremental refresh</strong> de Dataflow Gen2
+              divide la columna de fecha en <em>buckets</em>, detecta si el máximo cambió y
+              solo procesa los buckets afectados. No es el watermark con MERGE del Día 5:
+              es un mecanismo de buckets con reemplazo por bucket.
+            </p>
+
+            <div class="arch">
+              <div class="arch__layer">
+                <p class="arch__label">Incremental refresh · por bucket</p>
+                <div class="arch__boxes">
+                  <div class="arch__box">Columna DateTime<small>filtro y detección</small></div>
+                  <div class="arch__box">Bucket<small>día, semana, mes</small></div>
+                  <div class="arch__box arch__box--accent">¿Máximo cambió?<small>sí: procesa</small></div>
+                </div>
+              </div>
+              <div class="arch__arrow" aria-hidden="true">↓</div>
+              <div class="arch__layer">
+                <p class="arch__label">Procesamiento</p>
+                <div class="arch__boxes">
+                  <div class="arch__box">Extrae bucket<small>solo rango afectado</small></div>
+                  <div class="arch__box arch__box--amber">Replace del bucket<small>no MERGE global</small></div>
+                  <div class="arch__box">Destino<small>Lakehouse, Warehouse, Azure SQL</small></div>
+                </div>
+              </div>
+              <div class="arch__arrow" aria-hidden="true">↓ límites</div>
+              <div class="arch__layer">
+                <p class="arch__label">Contrato</p>
+                <div class="arch__boxes">
+                  <div class="arch__box arch__box--amber">Fixed schema<small>obligatorio</small></div>
+                  <div class="arch__box arch__box--amber">Solo Replace<small>por bucket</small></div>
+                  <div class="arch__box arch__box--amber">Full fold<small>recomendado/requerido</small></div>
+                </div>
+              </div>
+            </div>
+
+            <p>
+              El incremental refresh de Dataflow Gen2 es útil cuando el origen tiene una
+              columna de fecha fiable, la query pliega y el destino soporta el patrón. No es
+              CDC: no detecta deletes y no garantiza capturar una fila tardía que cae en un
+              bucket ya procesado si el máximo no cambia. Tampoco convive bien con otros
+              escritores en la misma tabla: si Spark u otro proceso escribe, el seguimiento
+              de archivos del dataflow puede entrar en conflicto, y las operaciones de
+              mantenimiento como <code>OPTIMIZE</code> o <code>REORG</code> no están
+              soportadas en tablas con incremental refresh.
+            </p>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Límite verificado</th>
+                    <th scope="col">Valor</th>
+                    <th scope="col">Implicación</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Buckets por query</th>
+                    <td>50</td>
+                    <td>Si necesitas 90 días con buckets diarios, no cabe: usa buckets semanales o divide la carga.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Buckets por dataflow</th>
+                    <td>150</td>
+                    <td>El total entre queries; planifica antes de añadir más tablas.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Update method</th>
+                    <td>Solo Replace</td>
+                    <td>No hay merge por clave dentro del incremental refresh; la historia se diseña fuera.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Schema</th>
+                    <td>Fixed</td>
+                    <td>No hay cambios de esquema silenciosos; el publish falla si no coincide.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Destinos</th>
+                    <td>Lakehouse, Warehouse, Azure SQL Database</td>
+                    <td>Otros destinos requieren una segunda query sobre staged data y un refresh completo al destino final.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Otros escritores</th>
+                    <td>No recomendado</td>
+                    <td>Spark u otros procesos pueden interferir; mantén un solo dueño de la tabla.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>Límites operativos que debes conocer antes del laboratorio</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Límite</th>
+                    <th scope="col">Valor documentado</th>
+                    <th scope="col">Qué haces</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Queries con staging o destino</th>
+                    <td>50 por dataflow</td>
+                    <td>Las funciones y queries auxiliares sin staging ni destino no cuentan; aun así, divide responsabilidades.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Validación/publicación</th>
+                    <td>10 minutos por query</td>
+                    <td>Simplifica o parte la query; el publish falla si excede.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Historial de refresh</th>
+                    <td>50 refreshes o 6 meses en la UI; 250 o 6 meses en OneLake</td>
+                    <td>No es retención infinita; exporta evidencia si la necesitas.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Logs detallados</th>
+                    <td>28 días</td>
+                    <td>Descárgalos para un incidente; no esperes a la semana siguiente.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Gateway</th>
+                    <td>Últimas seis versiones</td>
+                    <td>Un gateway viejo puede funcionar hasta que deja de estar soportado.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">OAuth2 a través de gateway</th>
+                    <td>Refresh menor de 1 hora</td>
+                    <td>Un refresh más largo puede fallar por expiración del token.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Columnas case-sensitive</th>
+                    <td>No soportado en Delta</td>
+                    <td><code>MyColumn</code> y <code>mycolumn</code> producen error de duplicados.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Consumo vía conector</th>
+                    <td>Admin, Member o Contributor</td>
+                    <td>Viewer no puede consumir el dataflow por el conector.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Usuarios invitados</th>
+                    <td>No soportado</td>
+                    <td>Usa una cuenta nativa del tenant para conectar origen y destino.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Staging sin uso</th>
+                    <td>90 días</td>
+                    <td>Puede requerir reautenticación; crea un dataflow nuevo en el workspace.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p>
+              El estado del último refresh también aparece en la columna <strong>Status</strong>
+              del workspace y en <strong>Monitoring hub</strong>, junto a pipelines y
+              notebooks. El detalle de filas leídas/escritas y la actividad de destino vive
+              en <em>Recent runs</em>; para un incidente, descarga los logs detallados antes
+              de que expiren.
+            </p>
+
+            <h3>Dataflow dentro de un pipeline</h3>
+            <p>
+              La actividad <strong>Dataflow</strong> ejecuta un Dataflow Gen2 desde un
+              pipeline. Ahí ganas orden, dependencias y rutas de fallo: copiar el CSV,
+              ejecutar <code>df_customers</code>, luego el notebook de SCD2. Dos detalles
+              operativos: el timeout y la cancelación solo aplican a Dataflow Gen2 con
+              CI/CD; y el error que muestra la actividad puede ser parcial, así que el
+              diagnóstico real se hace en <em>Recent runs</em> y en los logs detallados del
+              dataflow, no solo en la salida del pipeline.
+            </p>
+
+            <h3>La decisión: Dataflow, notebook o T-SQL</h3>
+            <p>
+              No hay una herramienta “mejor”. Hay una herramienta que encaja con el
+              volumen, la lógica, el equipo y la operación. Esta es la matriz que uso para
+              defender la decisión en una entrevista o en un diseño.
+            </p>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Criterio</th>
+                    <th scope="col">Dataflow Gen2</th>
+                    <th scope="col">Notebook · PySpark</th>
+                    <th scope="col">T-SQL · Warehouse</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Volumen y forma</th>
+                    <td>Moderado; tablas y archivos con conectores.</td>
+                    <td>Grande; archivos, particiones y joins pesados.</td>
+                    <td>Datos ya dentro del warehouse.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Transformación</th>
+                    <td>Limpieza declarativa, 300+ transformaciones, poca lógica procedural.</td>
+                    <td>SCD2, ventanas, reglas complejas, librerías y tests.</td>
+                    <td>Marts, agregaciones, MERGE y lógica set-based.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Skills</th>
+                    <td>Analistas y Power Query; menor barrera.</td>
+                    <td>Ingeniería con Python/Spark.</td>
+                    <td>Ingeniería/analítica con SQL.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Operación</th>
+                    <td>Refresh gestionado, historial y límites claros.</td>
+                    <td>Más control y más responsabilidad: cluster, jobs, logs.</td>
+                    <td>Estadísticas, concurrencia y tuning de queries.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Orquestación</th>
+                    <td>Dataflow activity dentro del pipeline.</td>
+                    <td>Notebook activity; parámetros y retries del pipeline.</td>
+                    <td>Script o stored procedure activity.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Cuándo NO</th>
+                    <td>SCD2, streaming, volumen que no cabe en la ventana o lógica que exige tests.</td>
+                    <td>Limpieza simple que un analista mantiene mejor en Power Query.</td>
+                    <td>Datos fuera del warehouse o transformación no relacional.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p>
+              La regla práctica: <strong>Dataflow para landing y limpieza; notebook para
+              historia, escala y pruebas; T-SQL para marts y consumo relacional</strong>. El
+              pipeline es el director de orquesta, no el motor de transformación. Y si una
+              herramienta necesita tres capas para hacer lo que otra hace en una, probablemente
+              estás forzando el diseño.
+            </p>
+
+            <div class="callout callout--exam">
+              <div class="callout__icon" aria-hidden="true">DP</div>
+              <div>
+                <p class="callout__title">DP-700 · Ingest/transform</p>
+                <p>
+                  El examen pregunta cuándo usar <strong>dataflows, notebooks o T-SQL</strong>
+                  y cómo elegir el destino. La respuesta no es una preferencia: es volumen,
+                  complejidad de transformación, skills del equipo, latencia, gobierno y
+                  operación. Hoy practicas esa decisión con un caso concreto.
+                </p>
+              </div>
+            </div>
+
+            <h3>Qué pasa si…</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Escenario</th>
+                    <th scope="col">Qué ocurre</th>
+                    <th scope="col">Qué haces</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">La query no pliega</th>
+                    <td>Más datos viajan al staging y el refresh depende del cómputo de Fabric.</td>
+                    <td>Reordena pasos, filtra temprano, separa movimiento y transformación, o acepta el costo con medición.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">El destino es Warehouse</th>
+                    <td>Staging obligatorio y solo mismo workspace; fixed schema.</td>
+                    <td>Activa staging, fija el esquema y evita depender de un warehouse de otro workspace.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Cambias una columna con dynamic schema</th>
+                    <td>La tabla puede borrarse y recrearse; relaciones y medidas pueden perderse.</td>
+                    <td>Fixed schema y cambio coordinado; publica primero a una tabla staging.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Append con snapshot completo</th>
+                    <td>Duplicados en cada refresh.</td>
+                    <td>Replace, o Append a staging + MERGE por clave.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Fila tardía en un bucket viejo</th>
+                    <td>Si el máximo no cambia, el bucket puede no reprocesarse.</td>
+                    <td>No uses incremental refresh como CDC; diseña una ventana de reproceso o un merge downstream.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Otro proceso escribe la tabla</th>
+                    <td>El incremental refresh puede entrar en conflicto con el seguimiento de archivos.</td>
+                    <td>Un solo dueño de la tabla; coordina o separa capas.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Refresh con gateway y OAuth2 dura más de 1 h</th>
+                    <td>El token puede expirar y el refresh fallar.</td>
+                    <td>Parte la carga, reduce volumen o usa un patrón que no dependa de un refresh tan largo.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Excedes 50 queries con staging/destino</th>
+                    <td>El dataflow no escala como esperabas.</td>
+                    <td>Divide por dominio y responsabilidad; no conviertas un dataflow en una plataforma.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- 04 -->
+          <section class="section" id="ejemplos">
+            <div class="section-head">
+              <span class="section-index">04</span>
+              <h2>Tres ejemplos de dificultad creciente</h2>
+            </div>
+
+            <h3>Ejemplo 1 · CSV de clientes a Lakehouse con Replace</h3>
+            <p>
+              Marketing deja un snapshot diario de clientes en
+              <code>Files/landing/crm/customers.csv</code>. Quieres limpiar correos,
+              normalizar países, quitar duplicados por <code>customer_id</code> y publicar
+              una tabla que Power BI pueda consumir sin sorpresas.
+            </p>
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">Power Query M · limpieza y dedup</span>
+              </div>
+              <pre><code>let
+    <span class="tok-com">// Origen simplificado: en Dataflow Gen2 usa Get data → Lakehouse → Files.
+    // El conector genera la navegación; aquí se muestra el paso de limpieza.</span>
+    Origen = Csv.Document(
+        File.Contents(".../Files/landing/crm/customers.csv"),
+        [Delimiter = ",", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]
+    ),
+    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars = true]),
+    Tipos = Table.TransformColumnTypes(Encabezados, {
+        {"customer_id", type text},
+        {"email", type text},
+        {"full_name", type text},
+        {"country", type text},
+        {"updated_at", type datetime}
+    }),
+    Limpio = Table.TransformColumns(Tipos, {
+        {"email", each Text.Lower(Text.Trim(_)), type text},
+        {"country", each Text.Upper(Text.Trim(_)), type text}
+    }),
+    Pais = Table.TransformColumns(Limpio, {
+        {"country", each
+            if _ = "USA" then "US"
+            else if _ = "MEXICO" then "MX"
+            else _, type text}
+    }),
+    SinNulos = Table.SelectRows(Pais, each [customer_id] &lt;&gt; null),
+    Ordenado = Table.Sort(SinNulos, {
+        {"customer_id", Order.Ascending},
+        {"updated_at", Order.Descending}
+    }),
+    Dedup = Table.Distinct(Ordenado, {"customer_id"})
+in
+    Dedup</code></pre>
+            </div>
+            <p>
+              <strong>Qué puede salir mal:</strong> <code>Table.Distinct</code> conserva
+              una fila por clave, pero la elección depende del orden; si el motor o un
+              cambio de paso altera ese orden, puedes quedarte con la versión vieja.
+              Valida con un conteo por clave y, si necesitas determinismo fuerte, usa
+              <code>Table.Group</code> con <code>Table.Max</code> sobre <code>updated_at</code>.
+              Y recuerda: si el snapshot es completo, el destino debe ser Replace, no Append.
+            </p>
+
+            <h3>Ejemplo 2 · Incremental refresh con buckets</h3>
+            <p>
+              La tabla de eventos de cliente tiene 120 millones de filas y crece todos los
+              días. El 99% del histórico no cambia. Quieres refrescar solo lo reciente y
+              mantener el resto. El destino es Lakehouse y la columna
+              <code>event_date</code> es fiable.
+            </p>
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">Configuración · incremental refresh</span>
+              </div>
+              <pre><code>Columna de filtro:       event_date (Date/DateTime)
+Extraer desde:           últimos 90 días
+Tamaño de bucket:        7 días
+Detección de cambios:    máximo de event_date
+Solo periodos cerrados:  sí (si el negocio cierra por semana)
+Requiere full fold:      sí
+Destino:                 Lakehouse · fixed schema · replace</code></pre>
+            </div>
+            <p>
+              <strong>La cuenta que importa:</strong> 90 días con buckets de 7 días son 13
+              buckets, dentro del límite de 50 por query. Con buckets diarios serían 90 y no
+              cabría. Si añades cuatro queries con el mismo patrón, el total se acerca al
+              límite de 150 del dataflow. El incremental refresh no es “gratis”: tiene
+              overhead de gestión de buckets; si ese overhead supera el ahorro, un refresh
+              completo puede ser más eficiente.
+            </p>
+            <p>
+              <strong>Qué puede salir mal:</strong> una fila tardía que cae en un bucket ya
+              procesado puede no cambiar el máximo y no reprocesarse; un delete no se
+              detecta; otro escritor en la misma tabla rompe el seguimiento; y
+              <code>OPTIMIZE</code> o <code>REORG</code> no están soportados en tablas con
+              incremental refresh. Si el negocio necesita deletes o corrección histórica,
+              esto no sustituye CDC ni un merge downstream.
+            </p>
+
+            <h3>Ejemplo 3 · Dataflow para bronze, notebook para SCD2</h3>
+            <p>
+              El CRM entrega un snapshot con cambios de nombre, país y estado. Quieres
+              mantener historia de cliente (SCD2) y que el dataflow no sea el dueño de la
+              dimensión publicada. El patrón sano: Dataflow limpia y publica
+              <code>bronze.customers_clean</code> con Replace y fixed schema; un notebook
+              lee esa tabla, deduplica, compara con la dimensión y mergea
+              <code>silver.customers</code>.
+            </p>
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">Pipeline · orden y responsabilidades</span>
+              </div>
+              <pre><code>pl_ingest_batch:
+  1. Copy / landing     -> Files/landing/crm/
+  2. Dataflow           -> bronze.customers_clean (replace, fixed)
+  3. Notebook           -> silver.customers (SCD2, merge por customer_id)
+  4. Validación         -> conteos, duplicados, claves nulas
+  5. Publicación        -> gold / semantic model
+
+<span class="tok-com">-- El dataflow no intenta hacer SCD2:
+-- su contrato es "snapshot limpio y completo", no "historia".</span></code></pre>
+            </div>
+            <p>
+              <strong>Qué puede salir mal:</strong> si el notebook y el dataflow se solapan
+              en la misma tabla, el incremental refresh o el Replace pueden borrar trabajo
+              del otro. Define un dueño por capa. Si el dataflow falla y el notebook corre
+              igual, publicas una versión vieja sin saberlo: la actividad del pipeline debe
+              tener una ruta de fallo que detenga la publicación.
+            </p>
+
+            <div class="callout callout--staff">
+              <div class="callout__icon" aria-hidden="true">★</div>
+              <div>
+                <p class="callout__title">Los tres ejemplos comparten una regla</p>
+                <p>
+                  El dataflow no se elige por lo que puede hacer, sino por lo que puedes
+                  <strong>operar y explicar</strong>: dónde pliega, qué reemplaza, qué
+                  esquema fija y quién es el dueño del dato publicado. Si no puedes
+                  responder esas cuatro, todavía no es un diseño.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <!-- 05 -->
+          <section class="section" id="review">
+            <div class="section-head">
+              <span class="section-index">05</span>
+              <h2>Code review: el mismo dataflow, dos niveles</h2>
+            </div>
+
+            <p>
+              Mira estas dos configuraciones como reviewer. No evalúas si el refresh
+              terminó en verde. Evalúas si el dato es correcto, si el consumo sobrevive a un
+              cambio y si puedes diagnosticar un fallo a las 3 a.m.
+            </p>
+
+            <div class="compare">
+              <div class="compare__col compare__col--bad">
+                <p class="compare__head">Junior</p>
+                <ul>
+                  <li>Una sola query de 60 pasos, sin revisar folding.</li>
+                  <li>Append a la tabla final porque “así no pierdo histórico”.</li>
+                  <li>Ajustes automáticos: Replace + dynamic schema sobre una tabla con relaciones en Power BI.</li>
+                  <li>Refresh cada 15 minutos “para que esté fresco”.</li>
+                  <li>Sin conteo de filas, sin clave, sin validación de duplicados.</li>
+                  <li>Credenciales personales y gateway en una laptop.</li>
+                  <li>El pipeline no tiene ruta de fallo: si el dataflow falla, el notebook publica igual.</li>
+                </ul>
+              </div>
+              <div class="compare__col compare__col--good">
+                <p class="compare__head">Profesional</p>
+                <ul>
+                  <li>Query de movimiento y query de transformación separadas; Fast Copy donde aplica.</li>
+                  <li>Replace sobre snapshot; Append solo en staging con MERGE posterior.</li>
+                  <li>Fixed schema en la tabla publicada; cambios coordinados y probados.</li>
+                  <li>Schedule alineado a la frecuencia real del origen y al SLA.</li>
+                  <li>Conteo de filas, claves únicas y duplicados como validación del pipeline.</li>
+                  <li>Connection con identidad de mínimo privilegio; secreto fuera de la definición.</li>
+                  <li>Ruta de fallo que detiene la publicación; logs y refresh history revisados.</li>
+                  <li>Dataflow en bronze; SCD2 y reglas complejas en notebook o T-SQL.</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">Contrato del dataflow · pseudocódigo</span>
+              </div>
+              <pre><code>dataflow df_customers(
+  source = Files/landing/crm/customers.csv,
+  destination = bronze.customers_clean,
+  write = replace,
+  schema = fixed,
+  schedule = daily_after_export
+):
+  fast_copy source -> staging
+  clean: trim, lower(email), upper(country), null checks
+  dedup by customer_id (latest updated_at)
+  validate: row_count > 0, unique(customer_id), no null key
+  write replace to destination
+  evidence:
+    rows_read, rows_written, duplicates_removed, duration, refresh_id</code></pre>
+            </div>
+
+            <h3>Análisis</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Dimensión</th>
+                    <th scope="col">Junior</th>
+                    <th scope="col">Profesional</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Corrección</th>
+                    <td>Append duplica; el esquema puede cambiar sin aviso.</td>
+                    <td>Replace idempotente; clave y validaciones explícitas.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Performance</th>
+                    <td>No sabe si pliega; refresh frecuente sin necesidad.</td>
+                    <td>Filtra temprano, mide folding y separa movimiento de transformación.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Consumo</th>
+                    <td>Rompe relaciones y medidas con drop/recreate.</td>
+                    <td>Fixed schema y publicación coordinada.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Operación</th>
+                    <td>Verde sin evidencia; sin ruta de fallo.</td>
+                    <td>Validaciones, failure path, logs y refresh history.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Seguridad</th>
+                    <td>Credenciales personales y gateway en laptop.</td>
+                    <td>Identidad de mínimo privilegio y gateway operado.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Costo</th>
+                    <td>Más refreshes y más datos en vuelo de los necesarios.</td>
+                    <td>Frecuencia justificada y movimiento medido.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p>
+              <strong>Puntuación:</strong> Junior 2/10. Profesional 8,5/10. No le doy 10
+              porque todavía no hay pruebas automatizadas de calidad, un benchmark de costo
+              por refresh, un plan de backfill ni observabilidad con alertas (llega en el
+              Día 20). Un 10 no es “más pasos”: es el sistema completo, medido y operable.
+            </p>
+
+            <div class="callout callout--exam">
+              <div class="callout__icon" aria-hidden="true">DP</div>
+              <div>
+                <p class="callout__title">Así lo pregunta DP-700</p>
+                <p>
+                  “Un equipo de analistas mantiene 40 archivos CSV de proveedores, con
+                  limpieza simple y destino Lakehouse. ¿Dataflow Gen2, notebook o T-SQL?”
+                  Respuesta: Dataflow si el volumen cabe en la ventana, las transformaciones
+                  son de Power Query y el equipo puede operarlo; notebook si la lógica o el
+                  volumen exigen Spark; T-SQL si el dato ya está en el warehouse y la
+                  transformación es set-based. La clave es justificar con volumen, skills,
+                  latencia y operación, no con “es más moderno”.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <!-- 06 -->
+          <section class="section" id="demo">
+            <div class="section-head">
+              <span class="section-index">06</span>
+              <h2>Demo guiada: construir <code>df_customers</code> sin romper el consumo</h2>
+            </div>
+
+            <p>
+              Vas a construir el dataflow de clientes de RetailOps con un contrato claro:
+              snapshot completo, limpieza, dedup por clave, Replace y fixed schema. Después
+              lo romperás a propósito para ver qué pasa con Append, con dynamic schema y con
+              un pipeline que no espera.
+            </p>
+
+            <div class="callout callout--warn">
+              <div class="callout__icon" aria-hidden="true">!</div>
+              <div>
+                <p class="callout__title">Antes de empezar</p>
+                <p>
+                  Workspace <code>fabric-de-dev</code> con capacity Trial o F. Lakehouse
+                  <code>lh_retailops</code>. Dataflow Gen2 está disponible en trial; Copilot
+                  no. No necesitas gateway para esta demo: el origen es un CSV dentro del
+                  lakehouse. Si tu workspace crea items de staging
+                  <code>DataflowsStagingLakehouse</code> o <code>DataflowsStagingWarehouse</code>,
+                  no los borres: son internos de Dataflow Gen2.
+                </p>
+              </div>
+            </div>
+
+            <h3>Paso 0 · Prepara el CSV y predice</h3>
+            <p>
+              Crea <code>Files/landing/crm/customers.csv</code> con datos sintéticos.
+              Incluye duplicados de <code>customer_id</code>, un país escrito de tres formas,
+              un correo con mayúsculas y un <code>customer_id</code> nulo. Antes de ejecutar,
+              escribe cuántas filas esperas después de la limpieza y el dedup.
+            </p>
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">CSV sintético · 14 filas, 11 clientes únicos</span>
+              </div>
+              <pre><code>customer_id,email,full_name,country,updated_at
+C001,Ana.Torres@example.com,Ana Torres,us,2026-11-20T10:00:00
+C002,luis@example.com,Luis Perez,Mexico,2026-11-20T10:05:00
+C002,luis@example.com,Luis Perez,MX,2026-11-21T09:00:00
+C003,marta@example.com,Marta Ruiz,USA,2026-11-20T10:10:00
+C004,pedro@example.com,Pedro Gil,US,2026-11-20T10:15:00
+C005,sofia@example.com,Sofia Diaz,usa,2026-11-20T10:20:00
+C006,diego@example.com,Diego Sanz,ES,2026-11-20T10:25:00
+C007,lucia@example.com,Lucia Vidal,es,2026-11-20T10:30:00
+C008,pablo@example.com,Pablo Mora,MX,2026-11-20T10:35:00
+C009,elena@example.com,Elena Castro,mexico,2026-11-20T10:40:00
+C010,raul@example.com,Raul Pena,US,2026-11-20T10:45:00
+C003,marta@example.com,Marta Ruiz,US,2026-11-21T11:00:00
+,anon@example.com,Anonimo,US,2026-11-20T10:50:00
+C011,nuria@example.com,Nuria Leon,ES,2026-11-20T10:55:00</code></pre>
+            </div>
+            <p>
+              <strong>Predicción:</strong> hay 14 filas, 11 <code>customer_id</code>
+              distintos y uno nulo. Si eliminas el nulo y te quedas con la versión más
+              reciente de cada clave, el resultado debería ser <strong>11 clientes</strong>.
+              Si obtienes 12 o 10, tu dedup o tu filtro no están haciendo lo que crees.
+            </p>
+
+            <h3>Paso 1 · Crea el dataflow y conecta el CSV</h3>
+            <ol class="rail">
+              <li>
+                <span class="rail__dot">1</span>
+                <span class="rail__title">Nuevo item → Dataflow Gen2</span>
+                <span class="rail__body">Nombre: <code>df_customers</code>. En workspaces con Git, el item se crea con soporte de CI/CD por defecto.</span>
+              </li>
+              <li>
+                <span class="rail__dot">2</span>
+                <span class="rail__title">Get data → Lakehouse → Files</span>
+                <span class="rail__body">Selecciona <code>lh_retailops</code>, navega a <code>Files/landing/crm/customers.csv</code> y crea la query.</span>
+              </li>
+              <li>
+                <span class="rail__dot">3</span>
+                <span class="rail__title">Promueve encabezados y tipos</span>
+                <span class="rail__body"><code>customer_id</code> y <code>email</code> como texto; <code>updated_at</code> como DateTime. Un tipo mal puesto produce un error de destino, no un aviso.</span>
+              </li>
+              <li>
+                <span class="rail__dot">4</span>
+                <span class="rail__title">Limpia sin ocultar problemas</span>
+                <span class="rail__body"><code>Text.Trim</code> y <code>Text.Lower</code> para email; <code>Text.Upper</code> para país; normaliza <code>USA</code> a <code>US</code> y <code>MEXICO</code> a <code>MX</code>. No conviertas un nulo en cadena vacía sin decidir qué significa.</span>
+              </li>
+              <li>
+                <span class="rail__dot">5</span>
+                <span class="rail__title">Dedup por clave</span>
+                <span class="rail__body">Filtra <code>customer_id</code> nulo, ordena por <code>updated_at</code> descendente y aplica <code>Table.Distinct</code> por <code>customer_id</code>. Verifica el conteo: 11.</span>
+              </li>
+            </ol>
+
+            <div class="callout callout--staff">
+              <div class="callout__icon" aria-hidden="true">★</div>
+              <div>
+                <p class="callout__title">Predice antes de publicar</p>
+                <p>
+                  El CSV tiene 14 filas y 11 claves válidas. Si publicas con
+                  <strong>Append</strong> y refrescas dos veces sin cambiar el archivo,
+                  ¿cuántas filas tendrá el destino? Escríbelo antes de probarlo. La respuesta
+                  correcta no es “11”: es “depende de si el refresh vuelve a leer el snapshot
+                  completo y de si el destino ya tenía las filas”. Ese es el problema.
+                </p>
+              </div>
+            </div>
+
+            <h3>Paso 2 · Configura el destino con contrato</h3>
+            <p>
+              Añade un data destination a Lakehouse, tabla
+              <code>bronze.customers_clean</code>. Desactiva los ajustes automáticos para
+              elegir manualmente:
+            </p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Ajuste</th>
+                    <th scope="col">Valor</th>
+                    <th scope="col">Por qué</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Update method</th>
+                    <td>Replace</td>
+                    <td>El origen es un snapshot completo; reemplazar es idempotente y evita duplicados.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Schema on publish</th>
+                    <td>Fixed</td>
+                    <td>Protege relaciones y medidas; si el esquema cambia, el publish falla en vez de borrar la tabla.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Column mapping</th>
+                    <td>Manual y explícito</td>
+                    <td>Evita que un rename silencioso cambie el contrato del consumidor.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">V-Order</th>
+                    <td>Off para bronze; On si lo consume Direct Lake</td>
+                    <td>V-Order mejora lecturas pero cuesta CPU en la escritura. Decide por patrón de consumo, no por defecto.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Staging</th>
+                    <td>Según folding</td>
+                    <td>Si la query pliega y el destino es Lakehouse, el staging puede no aportar. Si no pliega, es tu cocina.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p>
+              <strong>Qué observar:</strong> si usas ajustes automáticos, el dataflow
+              aplica Replace y drop/recreate. Eso puede estar bien para una tabla de
+              trabajo, pero es peligroso para una tabla con relaciones en Power BI. Fixed
+              schema no es “más lento”: es un contrato que te obliga a coordinar el cambio.
+            </p>
+
+            <h3>Paso 3 · Publica, refresca y mide</h3>
+            <ol>
+              <li>Publica y ejecuta el primer refresh. Debe escribir 11 filas.</li>
+              <li>Vuelve a ejecutar sin cambiar el CSV. Con Replace, el destino sigue en 11; con Append, en 22.</li>
+              <li>Añade un cliente nuevo y actualiza otro; refresca. Debe quedar 12, no 13.</li>
+              <li>Abre <em>Recent runs</em>: duración, filas leídas/escritas, estado y actividad de destino.</li>
+              <li>Descarga los logs detallados si algo falla; recuerda que se conservan 28 días.</li>
+            </ol>
+
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">La evidencia no es el check verde</p>
+                <p>
+                  La evidencia es: filas leídas, filas escritas, total en destino, duración,
+                  refresh ID y qué cambió respecto al run anterior. Un refresh en verde con
+                  el doble de filas no es un éxito; es un incidente que aún no ha explotado.
+                </p>
+              </div>
+            </div>
+
+            <h3>Paso 4 · Añádelo al pipeline</h3>
+            <p>
+              En <code>pl_ingest_batch</code>, añade una actividad <strong>Dataflow</strong>
+              después de la landing y antes del notebook de silver. Pasa parámetros si el
+              dataflow los expone. La actividad te da orden y failure path; no te da
+              validación de datos por sí sola.
+            </p>
+            <div class="arch">
+              <div class="arch__layer">
+                <p class="arch__label">pl_ingest_batch</p>
+                <div class="arch__boxes">
+                  <div class="arch__box">Copy / landing<small>CSV a Files</small></div>
+                  <div class="arch__box arch__box--accent">Dataflow<small>df_customers</small></div>
+                  <div class="arch__box">Notebook<small>SCD2 silver</small></div>
+                  <div class="arch__box arch__box--amber">Validación<small>conteos y claves</small></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="callout callout--warn">
+              <div class="callout__icon" aria-hidden="true">!</div>
+              <div>
+                <p class="callout__title">El error de la actividad puede ser parcial</p>
+                <p>
+                  Si el dataflow falla dentro del pipeline, no te quedes con el mensaje
+                  resumido de la actividad. Abre <em>Recent runs</em> del dataflow y revisa
+                  la tabla y la actividad de destino; ahí está el error real. Y si el
+                  pipeline continúa al notebook después del fallo, publicarás datos viejos
+                  con apariencia de nuevos.
+                </p>
+              </div>
+            </div>
+
+            <h3>Paso 5 · Rompe el contrato a propósito</h3>
+            <ol>
+              <li>Renombra una columna en la query con fixed schema. Publica: debe fallar la validación o el publish, no borrar la tabla.</li>
+              <li>Cambia a dynamic schema en una copia del dataflow y publica. Observa si la tabla se recrea y qué pasa con las relaciones del modelo.</li>
+              <li>Cambia a Append en una copia y refresca dos veces. Cuenta las filas: 11, 22.</li>
+              <li>Programa un refresh cada 15 minutos con un snapshot diario. Mira el historial: refreshes verdes que no aportan datos nuevos.</li>
+            </ol>
+
+            <div class="callout callout--staff">
+              <div class="callout__icon" aria-hidden="true">★</div>
+              <div>
+                <p class="callout__title">Lo que acabas de demostrar</p>
+                <p>
+                  Dataflow Gen2 es excelente para limpiar y publicar un snapshot, pero el
+                  <strong>write mode</strong> y el <strong>schema</strong> son decisiones de
+                  arquitectura. El motor no adivina si tu fuente es snapshot o delta, ni si
+                  Power BI tiene relaciones. Eso lo decides tú, y se prueba rompiéndolo.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <!-- 07 -->
+          <section class="section" id="senior">
+            <div class="section-head">
+              <span class="section-index">07</span>
+              <h2>Lo que un senior ve</h2>
+            </div>
+
+            <p>
+              El dataflow refresca. Ahora mira lo que casi nadie documenta: el costo del
+              staging, el refresh que compite con el origen, el esquema que rompe el modelo,
+              la credencial personal y el dataflow que se convirtió en el único dueño de una
+              tabla crítica.
+            </p>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Decisión</th>
+                    <th scope="col">Ganas</th>
+                    <th scope="col">Pagas</th>
+                    <th scope="col">Cuándo cambias</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Dataflow para bronze</th>
+                    <td>Conectores, limpieza declarativa, menos código y refresh gestionado.</td>
+                    <td>Menos control fino que un notebook; dependes del motor y de sus límites.</td>
+                    <td>Cuando la lógica exige SCD2, tests, librerías o volumen que no cabe en la ventana.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Staging en todas las queries</th>
+                    <td>Transformaciones complejas con cómputo de Fabric.</td>
+                    <td>Escribe intermedios, mueve más datos y consume capacidad.</td>
+                    <td>Cuando el folding ya resuelve y el staging solo añade viaje.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Incremental refresh</th>
+                    <td>Menos lectura del histórico y refreshes más cortos.</td>
+                    <td>Buckets, fixed schema, replace y conflictos con otros escritores.</td>
+                    <td>Cuando hay deletes, late data fuerte o el overhead de buckets supera el ahorro.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Fixed schema</th>
+                    <td>Protege relaciones, medidas y consumidores.</td>
+                    <td>Un cambio de columna requiere coordinación y puede fallar el publish.</td>
+                    <td>Cuando el destino es una tabla de trabajo sin consumidores acoplados.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Refresh frecuente</th>
+                    <td>Frescura aparente.</td>
+                    <td>Más CUs, más competencia por la fuente y más oportunidades de duplicar.</td>
+                    <td>Cuando la fuente no cambia a ese ritmo o el SLA no lo exige.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Dataflow como orquestador</th>
+                    <td>Menos piezas al principio.</td>
+                    <td>Sin failure paths, dependencias ni alertas reales.</td>
+                    <td>Cuando necesitas orden, reintentos y publicación condicionada: pipeline.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="grid grid--2">
+              <div class="card">
+                <span class="card__kicker">Costo</span>
+                <h3>El staging y el refresh se pagan</h3>
+                <p>
+                  Cada refresh consume capacidad; el staging escribe intermedios y el
+                  movimiento de datos cuenta. Un refresh cada 15 minutos sobre un snapshot
+                  diario no mejora la frescura: multiplica el costo. Mide duración, filas y
+                  CUs antes de cambiar la frecuencia.
+                </p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Blast radius</span>
+                <h3>El dataflow es dueño de una tabla</h3>
+                <p>
+                  Si el dataflow hace Replace, nadie más debe escribir esa tabla. Si hace
+                  drop/recreate, el consumidor puede perder relaciones. Define un dueño por
+                  capa y publica a bronze; no conviertas la tabla que consume el negocio en
+                  el destino directo de un experimento.
+                </p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Operación</span>
+                <h3>El refresh history no es alerting</h3>
+                <p>
+                  Ver el fallo a las 9 a.m. no es operar. El pipeline puede detener la
+                  publicación, pero necesitas una alerta y un runbook. La retención de
+                  historial y logs es finita: 50 refreshes/6 meses en la UI y 28 días de
+                  logs detallados.
+                </p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Gobierno</span>
+                <h3>La conexión y el gateway también se auditan</h3>
+                <p>
+                  Un dataflow con credenciales personales deja de funcionar cuando la
+                  persona cambia de rol. Un gateway en una laptop se suspende. Documenta
+                  owner, conexión, identidad y plan de continuidad; no lo descubras en el
+                  cierre.
+                </p>
+              </div>
+            </div>
+
+            <h3>Cuándo NO usar Dataflow Gen2</h3>
+            <ul>
+              <li><strong>SCD2 y historia compleja:</strong> el dataflow publica snapshots; la historia se diseña en notebook o T-SQL con MERGE.</li>
+              <li><strong>Volumen y transformaciones que no caben en la ventana:</strong> si el refresh no termina o el staging se vuelve el cuello, Spark.</li>
+              <li><strong>Streaming:</strong> Eventstream/Eventhouse; un dataflow es batch.</li>
+              <li><strong>Tests unitarios y lógica con librerías:</strong> notebook con código versionado y pruebas.</li>
+              <li><strong>Orquestación con dependencias y failure paths:</strong> pipeline.</li>
+              <li><strong>Latencia de segundos:</strong> otro motor y otro diseño.</li>
+              <li><strong>Warehouse de otro workspace:</strong> el destino Warehouse solo se soporta en el mismo workspace.</li>
+            </ul>
+
+            <div class="callout callout--staff">
+              <div class="callout__icon" aria-hidden="true">★</div>
+              <div>
+                <p class="callout__title">La pregunta que hace un Staff</p>
+                <p>
+                  “Si mañana el volumen se multiplica por cinco, ¿este dataflow sigue
+                  cabiendo en la ventana, el folding sigue funcionando y el esquema sigue
+                  siendo el mismo? Si la respuesta es no, ¿cuál es el plan B y cuánto cuesta
+                  migrarlo?” Si no puedes responder las tres, el dataflow es una apuesta,
+                  no una decisión.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <!-- 08 -->
+          <section class="section" id="dp700">
+            <div class="section-head">
+              <span class="section-index">08</span>
+              <h2>Lente DP-700: elegir herramienta, no defender favoritos</h2>
+            </div>
+
+            <p>
+              El dominio <strong>Ingest and transform</strong> incluye elegir entre dataflows,
+              notebooks y T-SQL, y entre tipos de destino. El examen no pregunta “¿cuál te
+              gusta más?”: te da restricciones y espera que elijas con consecuencias.
+            </p>
+
+            <div class="grid grid--2">
+              <div class="card">
+                <span class="card__kicker">Pregunta típica</span>
+                <h3>“¿Dataflow o notebook?”</h3>
+                <p>
+                  Dataflow si las transformaciones son de Power Query, las fuentes son
+                  conectores y el volumen cabe en la ventana. Notebook si necesitas Spark,
+                  SCD2, tests, librerías o un volumen que el dataflow no maneja con holgura.
+                </p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Pregunta típica</span>
+                <h3>“¿Lakehouse o Warehouse como destino?”</h3>
+                <p>
+                  Lakehouse si el consumo es Spark/Direct Lake y quieres tablas Delta
+                  flexibles. Warehouse si el consumo es T-SQL y necesitas el modelo
+                  relacional; recuerda que el dataflow exige staging y solo escribe al
+                  Warehouse del mismo workspace.
+                </p>
+              </div>
+            </div>
+
+            <div class="callout callout--exam">
+              <div class="callout__icon" aria-hidden="true">DP</div>
+              <div>
+                <p class="callout__title">Mini caso de examen</p>
+                <p>
+                  Un equipo recibe 40 archivos CSV de proveedores, unos 2 GB al día. La
+                  limpieza es simple: tipos, trim, normalización de país y dedup por clave.
+                  El destino es un Lakehouse y el equipo de analistas debe mantener las
+                  transformaciones. ¿Qué eliges y qué verificas antes de comprometerte?
+                </p>
+                <details class="reveal">
+                  <summary>Ver respuesta razonada</summary>
+                  <div class="reveal__body">
+                    <p>
+                      <strong>Herramienta:</strong> Dataflow Gen2 es un candidato fuerte si
+                      el volumen cabe en la ventana, las transformaciones pliegan o el
+                      staging las absorbe y el equipo puede operar el refresh. <strong>Antes
+                      de comprometerte:</strong> mide el tiempo de refresh con el volumen
+                      real, revisa folding, define Replace vs Append (snapshot completo →
+                      Replace), fija el esquema si hay consumidores, y añade un pipeline para
+                      orden y failure path. <strong>Plan B:</strong> si el refresh no cabe o
+                      la lógica crece a SCD2, mueve la transformación a notebook y deja el
+                      dataflow solo para la landing. <strong>Trade-off:</strong> el dataflow
+                      da autonomía al analista, pero menos control y pruebas que un notebook.
+                    </p>
+                  </div>
+                </details>
+              </div>
+            </div>
+
+            <p>
+              Regla del curso: si una decisión de producción choca con una respuesta de
+              examen, <strong>gana producción</strong> y se explica la diferencia. DP-700
+              valida criterio; no memoria de la interfaz.
+            </p>
+          </section>
+
+          <!-- 09 -->
+          <section class="section" id="lab">
+            <div class="section-head">
+              <span class="section-index">09</span>
+              <h2>Laboratorio: de la demo a la decisión</h2>
+            </div>
+
+            <p>
+              Tres misiones con dificultad creciente. No son tickets: son situaciones de
+              RetailOps 360 con decisiones que tendrías que defender. La solución no está
+              aquí; está en la página de solución, y solo deberías abrirla después de
+              intentarlo.
+            </p>
+
+            <div class="grid grid--3">
+              <div class="card">
+                <span class="card__kicker">Misión 01 · Guiada</span>
+                <h3>El cliente que aparecía seis veces</h3>
+                <p>Construye <code>df_customers</code> desde el CSV, deduplica, publica con Replace y demuestra que un rerun no duplica.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Misión 02 · Independiente</span>
+                <h3>El refresh que no cabe en la ventana</h3>
+                <p>Decide Dataflow, notebook o híbrido para 120 millones de eventos y diseña el refresh incremental con sus límites.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Misión 03 · Senior</span>
+                <h3>4,8 millones de clientes y una campaña duplicada</h3>
+                <p>Reconstruye el incidente, rediseña el contrato de datos, cuantifica el costo y escribe el runbook.</p>
+              </div>
+            </div>
+
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">Criterio de éxito</p>
+                <p>
+                  No es “el dataflow refrescó”. Es: publica el snapshot correcto, un rerun no
+                  duplica, el esquema no rompe al consumidor, puedes explicar dónde ocurre el
+                  trabajo y sabes cuándo cambiar a notebook o T-SQL. Si no puedes explicarlo,
+                  aún no está terminado.
+                </p>
+              </div>
+            </div>
+
+            <div class="hero-actions">
+              <a class="btn btn--primary" href="../exercises/dia-06-ejercicios.html">
+                Abrir las tres misiones
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </a>
+              <a class="btn btn--ghost" href="../solutions/dia-06-solucion.html">Ver solución y rúbrica</a>
+            </div>
+          </section>
+
+          <!-- 10 -->
+          <section class="section" id="errores">
+            <div class="section-head">
+              <span class="section-index">10</span>
+              <h2>Errores frecuentes y anti-patrones</h2>
+            </div>
+
+            <div class="grid grid--2">
+              <div class="card">
+                <span class="card__kicker">Error 01</span>
+                <h3>Append a un snapshot completo</h3>
+                <p>Cada refresh añade otra copia del mismo universo. Si no hay clave ni merge, duplicas. Replace o staging + MERGE.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Error 02</span>
+                <h3>Dynamic schema sobre una tabla publicada</h3>
+                <p>Un cambio de columna puede borrar y recrear la tabla, y con ella relaciones y medidas. Fixed schema y cambio coordinado.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Error 03</span>
+                <h3>Creer que el incremental refresh es CDC</h3>
+                <p>No captura deletes y no garantiza rescatar una fila tardía en un bucket viejo. Para eso, CDC o merge downstream.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Error 04</span>
+                <h3>Ignorar el folding</h3>
+                <p>Una query que trae 200 millones de filas para filtrar en Fabric no es “low-code”: es un full scan caro con una interfaz bonita.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Error 05</span>
+                <h3>Usar Dataflow para SCD2</h3>
+                <p>El dataflow publica snapshots con Replace/Append; la historia con vigencias se diseña en notebook o T-SQL con MERGE.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Error 06</span>
+                <h3>Refresh cada 15 minutos</h3>
+                <p>Si la fuente cambia una vez al día, no ganas frescura: gastas CUs y multiplicas oportunidades de error. Alinea frecuencia con SLA.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Error 07</span>
+                <h3>Credenciales personales y gateway en una laptop</h3>
+                <p>El dataflow deja de funcionar cuando la persona se va o la máquina se suspende. Identidad administrada, gateway dedicado y owner documentado.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Error 08</span>
+                <h3>Confiar en el error resumido del pipeline</h3>
+                <p>La actividad Dataflow puede mostrar información parcial. Ve a <em>Recent runs</em> y a los logs detallados del dataflow.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Error 09</span>
+                <h3>Convertir el dataflow en orquestador</h3>
+                <p>Sin failure path, dependencias ni alertas, un dataflow no reemplaza un pipeline. Orquesta con pipeline y transforma con la herramienta correcta.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Error 10</span>
+                <h3>Exceder los límites por acumulación</h3>
+                <p>50 queries con staging/destino y 10 minutos de validación por query. Si el dataflow crece sin diseño, el publish empieza a fallar.</p>
+              </div>
+            </div>
+
+            <div class="callout callout--warn">
+              <div class="callout__icon" aria-hidden="true">!</div>
+              <div>
+                <p class="callout__title">El anti-patrón del “dataflow que lo hace todo”</p>
+                <p>
+                  Un dataflow con 40 queries, cinco destinos, SCD2, limpieza, agregaciones y
+                  refresh cada hora no es una plataforma: es un punto único de fallo con una
+                  interfaz amigable. Divide por responsabilidad: landing, limpieza,
+                  publicación. Y deja la historia y las reglas complejas a la herramienta
+                  que las puede probar.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <!-- 11 -->
+          <section class="section" id="entrevista">
+            <div class="section-head">
+              <span class="section-index">11</span>
+              <h2>Drill de entrevista</h2>
+            </div>
+
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">Pregunta</p>
+                <p>
+                  “Tienes 40 CSV de proveedores, 2 GB al día, limpieza simple y un Lakehouse
+                  como destino. Un analista propone Dataflow Gen2; un ingeniero propone
+                  PySpark. ¿Qué recomiendas, cómo lo operas y cuándo cambiarías?”
+                </p>
+              </div>
+            </div>
+
+            <p><strong>Respuesta modelo (90 segundos):</strong></p>
+            <ol>
+              <li><strong>Contexto:</strong> el volumen y la complejidad son moderados; la limpieza es declarativa y el equipo que mantiene las reglas está más cerca de Power Query que de Spark.</li>
+              <li><strong>Decisión:</strong> Dataflow Gen2 para landing y limpieza, con Replace y fixed schema, y un pipeline para ordenar y validar. No lo elijo por “low-code”, sino porque encaja en volumen, skills y operación.</li>
+              <li><strong>Ejecución:</strong> reviso folding, separo Fast Copy de transformación si hace falta staging, mido el refresh con el volumen real y fijo el esquema antes de publicar.</li>
+              <li><strong>Operación:</strong> refresh history, logs, conteo de filas, claves únicas y failure path. El pipeline detiene la publicación si el dataflow falla.</li>
+              <li><strong>Límites:</strong> 50 queries con staging/destino, 10 minutos de validación, 50 buckets por query. Si el refresh no cabe o aparece SCD2, muevo la transformación a notebook.</li>
+              <li><strong>Trade-off:</strong> gano autonomía y menos código, pero pierdo control fino y pruebas. El plan B es notebook para la lógica compleja y Dataflow solo para la landing.</li>
+            </ol>
+
+            <div class="grid grid--2">
+              <div class="card">
+                <span class="card__kicker">Follow-up 1</span>
+                <h3>¿Por qué fixed schema?</h3>
+                <p>Porque el destino lo consume un modelo semántico. Dynamic schema puede borrar y recrear la tabla, y con ella relaciones y medidas. Fixed falla el publish y me obliga a coordinar el cambio.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Follow-up 2</span>
+                <h3>¿Qué pasa con una fila tardía?</h3>
+                <p>El incremental refresh por buckets puede no verla si el máximo no cambia. No es CDC. Si el negocio la exige, diseño una ventana de reproceso o un merge downstream.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Follow-up 3</span>
+                <h3>¿Por qué no SCD2 en el dataflow?</h3>
+                <p>Porque el dataflow publica snapshots con Replace/Append, no gestiona vigencias ni claves históricas. SCD2 pide MERGE y reglas de comparación que se prueban mejor en notebook o T-SQL.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Follow-up 4</span>
+                <h3>¿Cómo sabes que el refresh es correcto?</h3>
+                <p>Con evidencia: filas leídas/escritas, total destino, claves únicas, duplicados, duración y comparación con el run anterior. El verde del refresh no es evidencia de calidad.</p>
+              </div>
+            </div>
+
+            <details class="reveal">
+              <summary>English version · 60–90 seconds</summary>
+              <div class="reveal__body">
+                <p>
+                  “I would treat this as a data movement and cleansing problem before
+                  choosing a tool. With 40 supplier CSVs, moderate volume and simple
+                  transformations, Dataflow Gen2 is a strong candidate because the analysts
+                  can own the Power Query logic and the refresh is managed. I would use
+                  Replace for a full snapshot, fix the schema before publishing to a
+                  semantic model, and put the dataflow inside a pipeline so ordering,
+                  failure paths and validation are explicit. I would check query folding and
+                  measure the refresh with the real volume, because staging and Fast Copy
+                  change both latency and cost. I would not use the dataflow for SCD2 or
+                  heavy Spark logic; if the refresh no longer fits the window or the
+                  transformation becomes complex, I would move that part to a notebook and
+                  keep the dataflow for landing. The trade-off is autonomy and less code
+                  versus fine-grained control and testability, and I would revisit the
+                  decision when volume, latency or history requirements change.”
+                </p>
+              </div>
+            </details>
+          </section>
+
+          <!-- 12 -->
+          <section class="section" id="cierre">
+            <div class="section-head">
+              <span class="section-index">12</span>
+              <h2>Cierre: teach-back, cheat sheet y repaso</h2>
+            </div>
+
+            <h3>Teach-back de 2 minutos</h3>
+            <p>
+              Explica en voz alta, sin mirar la lección: “Dataflow Gen2 es una receta de
+              Power Query M con dos cocinas. Si la transformación pliega, el trabajo ocurre
+              en la fuente; si no, viaja a un staging Lakehouse/Warehouse. Elijo el destino
+              y el contrato: Replace o Append, fixed o dynamic schema. Un snapshot completo
+              se reemplaza; Append sin clave duplica. El incremental refresh procesa
+              buckets, reemplaza por bucket y no es CDC. Lo uso para landing y limpieza; la
+              historia y la lógica compleja van a notebook o T-SQL, y el pipeline orquesta”.
+            </p>
+            <p>
+              Si no puedes decirlo en dos minutos, vuelve a las secciones 02, 03 y 06. No
+              sigas al Día 7 con una idea borrosa de dónde se ejecuta el trabajo.
+            </p>
+
+            <h3>Cheat sheet</h3>
+            <ul>
+              <li><strong>Dataflow Gen2:</strong> Power Query M + conexiones + destinos + refresh + gobierno.</li>
+              <li><strong>Folding:</strong> trabajo en la fuente; si se rompe, staging y más movimiento.</li>
+              <li><strong>Staging:</strong> obligatorio para Warehouse y mismo workspace; desactivado por defecto para Lakehouse.</li>
+              <li><strong>Write:</strong> Replace para snapshots; Append solo con clave y merge posterior.</li>
+              <li><strong>Schema:</strong> fixed para consumidores acoplados; dynamic puede drop/recreate.</li>
+              <li><strong>Incremental refresh:</strong> buckets, Replace por bucket, fixed schema, 50/query, 150/dataflow, no deletes.</li>
+              <li><strong>Límites:</strong> 50 queries con staging/destino, 10 min de validación, logs 28 días.</li>
+              <li><strong>Pipeline:</strong> Dataflow activity para orden y failure path; timeout solo con CI/CD.</li>
+              <li><strong>Decisión:</strong> Dataflow para landing/limpieza; notebook para Spark/SCD2/tests; T-SQL para marts.</li>
+            </ul>
+
+            <h3>Repetición espaciada</h3>
+            <ul class="checklist">
+              <li>
+                <label>
+                  <input type="checkbox" id="d6-card-1" data-persist>
+                  <span>Puedo explicar folding y staging con un ejemplo y decir cuál abarata el refresh.</span>
+                </label>
+              </li>
+              <li>
+                <label>
+                  <input type="checkbox" id="d6-card-2" data-persist>
+                  <span>Puedo justificar Replace vs Append para un snapshot completo y para un delta.</span>
+                </label>
+              </li>
+              <li>
+                <label>
+                  <input type="checkbox" id="d6-card-3" data-persist>
+                  <span>Puedo decir qué hace fixed schema y qué riesgo evita en Power BI.</span>
+                </label>
+              </li>
+              <li>
+                <label>
+                  <input type="checkbox" id="d6-card-4" data-persist>
+                  <span>Puedo explicar qué hace y qué no hace el incremental refresh de Dataflow Gen2.</span>
+                </label>
+              </li>
+              <li>
+                <label>
+                  <input type="checkbox" id="d6-card-5" data-persist>
+                  <span>Puedo elegir Dataflow, notebook o T-SQL con tres criterios medibles.</span>
+                </label>
+              </li>
+            </ul>
+
+            <h3>Entregable del día</h3>
+            <div class="deliverable">
+              <strong>Antes de cerrar</strong>
+              <ul>
+                <li><code>df_customers</code> funcionando con Replace y fixed schema.</li>
+                <li>Tres refreshes con filas leídas, escritas y total destino; rerun sin duplicados.</li>
+                <li>Una prueba de Append en una copia y una prueba de cambio de esquema.</li>
+                <li>Una guía de decisión Dataflow/Notebook/T-SQL con criterios y un caso de RetailOps.</li>
+                <li>Una nota de operación: schedule, refresh history, logs, failure path y owner.</li>
+                <li>Una ADR: dónde vive Dataflow en el medallion y quién es dueño de cada tabla.</li>
+              </ul>
+            </div>
+
+            <div class="callout callout--staff">
+              <div class="callout__icon" aria-hidden="true">★</div>
+              <div>
+                <p class="callout__title">Próximo día</p>
+                <p>
+                  El Día 7 entra en Spark en Fabric: runtime, notebooks, environments,
+                  tablas y schemas del lakehouse, parámetros, <code>notebookutils</code>,
+                  librerías y concurrencia. Llega con tu dataflow funcionando y con una
+                  decisión escrita sobre qué transformación dejarás en Spark.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="referencias">
+            <div class="section-head">
+              <span class="section-index">13</span>
+              <h2>Referencias oficiales</h2>
+            </div>
+            <p>
+              <strong>Docs verificadas:</strong> 2026-11-30. Fabric cambia con frecuencia:
+              si un label de la UI no coincide, contrasta con la documentación y adapta la
+              acción, no el concepto.
+            </p>
+            <ul>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/dataflows-gen2-overview" target="_blank" rel="noopener noreferrer">Differences between Dataflow Gen1 and Dataflow Gen2</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/dataflow-gen2-data-destinations-and-managed-settings" target="_blank" rel="noopener noreferrer">Dataflow Gen2 data destinations and managed settings</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/dataflow-gen2-incremental-refresh" target="_blank" rel="noopener noreferrer">Incremental refresh in Dataflow Gen2</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/dataflow-gen2-performance-best-practices" target="_blank" rel="noopener noreferrer">Best practices for Dataflow Gen2 performance</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/dataflow-gen2-staged-data-options" target="_blank" rel="noopener noreferrer">Staged data options for Dataflow Gen2</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/dataflows-gen2-fast-copy" target="_blank" rel="noopener noreferrer">Fast Copy in Dataflow Gen2</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/dataflows-gen2-monitor" target="_blank" rel="noopener noreferrer">View Dataflow Gen2 refresh history and monitoring</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/dataflow-activity" target="_blank" rel="noopener noreferrer">Dataflow activity in Data Factory</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/dataflow-gen2-cicd-and-git-integration" target="_blank" rel="noopener noreferrer">Dataflow Gen2 with CI/CD and Git integration</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/data-factory-limitations" target="_blank" rel="noopener noreferrer">Data Factory limitations overview</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/power-query/query-folding-basics" target="_blank" rel="noopener noreferrer">Query folding basics</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/lakehouse-overview" target="_blank" rel="noopener noreferrer">Lakehouse overview in Fabric</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-warehouse/data-warehousing" target="_blank" rel="noopener noreferrer">Fabric Data Warehouse</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/dp-700" target="_blank" rel="noopener noreferrer">DP-700 study guide</a></li>
+            </ul>
+          </section>
+
+          <nav class="lesson-nav" aria-label="Navegación entre sesiones">
+            <a href="dia-05-ingesta-incremental.html">
+              <span class="lesson-nav__dir">Anterior</span>
+              <span class="lesson-nav__title">Lección del Día 05</span>
+            </a>
+            <a href="../exercises/dia-06-ejercicios.html">
+              <span class="lesson-nav__dir">Siguiente</span>
+              <span class="lesson-nav__title">Laboratorio del Día 06</span>
+            </a>
+          </nav>
+
+          <footer class="site-footer">
+            <span>RetailOps 360 · Microsoft Fabric Master Course · <span data-year>2026</span></span>
+            <div class="site-footer__links">
+              <a href="../index.html">Portada</a>
+              <a href="../exercises/dia-06-ejercicios.html">Laboratorio</a>
+              <a href="../solutions/dia-06-solucion.html">Solución</a>
+            </div>
+          </footer>
+        </article>
+
+        <aside class="toc" aria-label="En esta sesión">
+          <p class="toc__label">En esta sesión</p>
+          <ul>
+            <li><a href="#recuperacion">Recuperación activa</a></li>
+            <li><a href="#gancho">El incidente</a></li>
+            <li><a href="#modelo">Modelo mental</a></li>
+            <li><a href="#teoria">Folding, staging y destinos</a></li>
+            <li><a href="#ejemplos">Tres ejemplos</a></li>
+            <li><a href="#review">Code review</a></li>
+            <li><a href="#demo">Demo guiada</a></li>
+            <li><a href="#senior">Lo que un senior ve</a></li>
+            <li><a href="#dp700">Lente DP-700</a></li>
+            <li><a href="#lab">Laboratorio</a></li>
+            <li><a href="#errores">Errores</a></li>
+            <li><a href="#entrevista">Entrevista</a></li>
+            <li><a href="#cierre">Cierre</a></li>
+            <li><a href="#referencias">Referencias</a></li>
+          </ul>
+          <a class="toc__back" href="#contenido">Volver arriba ↑</a>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <script src="../assets/course.js"></script>
+</body>
+</html>

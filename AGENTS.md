@@ -5,8 +5,8 @@
 > se está construyendo, cómo se enseña, qué reglas de plataforma aplican y en qué sesión
 > va el estudiante.
 >
-> **Última actualización:** 2026-11-24
-> **Documentación oficial verificada:** 2026-11-24 (Días 4 y 5)
+> **Última actualización:** 2026-11-30
+> **Documentación oficial verificada:** 2026-11-30 (Días 4, 5 y 6)
 > **Curso creado:** 2026-11-09 · **Edición HTML canónica:** 2026-11-20
 
 ---
@@ -17,10 +17,10 @@
 |---|---|
 | Curso | Microsoft Fabric Master Course — Data Engineering Senior |
 | Sesiones | 24 (2.5–3 h cada una, 3 por semana ≈ 8 semanas) |
-| Día actual | **4 / 24 — material listo, sesión pendiente; Día 5 publicado** |
-| Última sesión | 2026-11-20 — Días 1–3 completados en el cuaderno anterior; material de los Días 4 y 5 generado, sesiones pendientes |
-| Próxima acción | Dictar el Día 4 desde `lessons/dia-04-data-factory-pipelines-i.html`: recuperación → gancho → modelo mental → demo → laboratorio. Cerrar `pl_ingest_batch` y su evidencia; después dictar el Día 5 desde `lessons/dia-05-ingesta-incremental.html`. No avanzar al Día 6 hasta cerrar ambos entregables |
-| Entorno | Trial activo según el cuaderno anterior (F64, 60 días, ~2026-11-09, South Central US); `fabric-de-dev`, `lh_retailops` (bronze/silver/gold), `bronze.sales_raw` y `wh_retailops` para el estado del Día 5. **Verificar en la sesión 4** |
+| Día actual | **4 / 24 — material listo, sesión pendiente; Días 5 y 6 publicados** |
+| Última sesión | 2026-11-20 — Días 1–3 completados en el cuaderno anterior; material de los Días 4, 5 y 6 generado, sesiones pendientes |
+| Próxima acción | Dictar el Día 4 desde `lessons/dia-04-data-factory-pipelines-i.html`: recuperación → gancho → modelo mental → demo → laboratorio. Cerrar `pl_ingest_batch` y su evidencia; después dictar el Día 5 desde `lessons/dia-05-ingesta-incremental.html` y el Día 6 desde `lessons/dia-06-dataflow-gen2.html`. No avanzar al Día 7 hasta cerrar los tres entregables |
+| Entorno | Trial activo según el cuaderno anterior (F64, 60 días, ~2026-11-09, South Central US); `fabric-de-dev`, `lh_retailops` (bronze/silver/gold), `bronze.sales_raw`, `wh_retailops` y `df_customers` para el estado de los Días 5 y 6. **Verificar en la sesión 4** |
 | Proyecto | **RetailOps 360** (batch + streaming + warehouse + BI + gobierno) |
 | Certificación | DP-700 **no agendada**. Es una consecuencia del curso, no un requisito |
 | Confianza global | — (se registrará después de cada sesión) |
@@ -455,9 +455,9 @@ Microsoft Fabric/
   `DP-700: Loading patterns → full/incremental`
   **Entregable:** carga incremental con watermark y manejo de duplicados.
 
-- [ ] **Día 6 — Dataflow Gen2: cuándo sí y cuándo no.**
-  Power Query M, staging vs directo, destinos, mapeo de esquema, refresh, límites,
-  monitoreo y comparación honesta con notebook/T-SQL.
+- [ ] **Día 6 — Dataflow Gen2: cuándo sí y cuándo no.** *(material HTML listo; sesión pendiente)*
+  Power Query M, query folding, staging vs directo, Fast Copy, destinos, mapeo de esquema,
+  refresh, límites, monitoreo y comparación honesta con notebook/T-SQL.
   `DP-700: Ingest/transform → dataflows vs notebooks vs T-SQL`
   **Entregable:** `df_customers` + guía de decisión Dataflow/Notebook/T-SQL.
 
@@ -966,6 +966,7 @@ El curso se considera completado cuando:
 
 | Fecha | Cambio |
 |---|---|
+| 2026-11-30 | **Día 6 generado:** lección, laboratorio y solución HTML sobre Dataflow Gen2, Power Query M, folding, staging, Fast Copy, destinos, Replace/Append, fixed/dynamic schema, incremental refresh por buckets, límites y decisión frente a notebook y T-SQL. Día 5 enlaza al Día 6; índice y progreso actualizados. El Día 4 sigue pendiente de sesión. |
 | 2026-11-24 | **Día 5 generado:** lección, laboratorio y solución HTML sobre ingesta incremental, watermark, CDC, idempotencia, Copy job, gateways, workspace identity, service principal y Key Vault. Día 4 desbloquea y enlaza al Día 5; índice y progreso actualizados. El Día 4 sigue pendiente de sesión. |
 | 2026-11-20 | **Edición HTML canónica:** se elimina el build step y los `.md`; se adopta el sistema visual del curso Data CI/CD, el Día 4 reconstruido con assets compartidos y el skill `fabric-day-generator` + `/dia-fabric`. Días 1–3 se conservan como completados en el cuaderno anterior. |
 | 2026-11-20 | La lección canónica pasa de `.md` a **HTML** desde el Día 4 (completa, sin resumir; didáctica antes que interactividad). Día 4 generado; primera versión con build script, reemplazada por la edición HTML canónica. |

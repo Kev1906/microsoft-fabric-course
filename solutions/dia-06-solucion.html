@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Día 06 · Solución y rúbrica · Dataflow Gen2 · RetailOps 360</title>
+  <meta name="description" content="Solución razonada y rúbrica senior para el laboratorio del Día 6: df_customers con Replace y fixed schema, incremental refresh por buckets y el incidente de 4,8 millones de clientes duplicados.">
+  <link rel="stylesheet" href="../assets/course.css">
+  <script>
+    try {
+      var t = localStorage.getItem("fabric-theme");
+      if (t) document.documentElement.dataset.theme = t;
+      else if (matchMedia("(prefers-color-scheme: dark)").matches) {
+        document.documentElement.dataset.theme = "dark";
+      }
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+  <div class="reading-progress" id="readingProgress" aria-hidden="true"></div>
+
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="../index.html">
+        <span class="brand-mark">R3</span>
+        <span>
+          <strong>RetailOps 360</strong>
+          <small>Fabric Master Course</small>
+        </span>
+      </a>
+
+      <nav class="side-nav" aria-label="Navegación del curso">
+        <p class="nav-label">Curso</p>
+        <a class="side-link" href="../index.html">Portada del curso</a>
+
+        <p class="nav-label">Fase 0 · Completada</p>
+        <span class="side-link is-complete">Días 01–03 · Fundamentos</span>
+
+        <p class="nav-label">Fase 1 · Ingesta</p>
+        <a class="side-link" href="../lessons/dia-04-data-factory-pipelines-i.html">Día 04 · Pipelines I</a>
+        <a class="side-link" href="../lessons/dia-05-ingesta-incremental.html">Día 05 · Ingesta incremental</a>
+        <a class="side-link" href="../lessons/dia-06-dataflow-gen2.html">Día 06 · Dataflow Gen2</a>
+        <a class="side-link side-link--sub" href="../lessons/dia-06-dataflow-gen2.html">Lección</a>
+        <a class="side-link side-link--sub" href="../exercises/dia-06-ejercicios.html">Laboratorio</a>
+        <a class="side-link side-link--sub is-active" href="dia-06-solucion.html" aria-current="page">Solución</a>
+        <a class="side-link is-locked" href="#" aria-disabled="true" tabindex="-1">Día 07 · Spark en Fabric</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <p class="sidebar-note">Solo después de intentarlo. El valor está en comparar el razonamiento, no en copiar el dataflow.</p>
+        <button class="theme-toggle" type="button" aria-label="Cambiar tema" aria-pressed="false">
+          <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+          <span class="theme-toggle__label">Oscuro</span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="main" id="contenido">
+      <div class="topbar">
+        <div class="crumbs">
+          <span>Fase 1</span><span aria-hidden="true">/</span><span>Día 06</span><span aria-hidden="true">/</span><strong>Solución</strong>
+        </div>
+        <div class="topbar-meta">
+          <span class="read-time">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            30–40 min
+          </span>
+          <button class="theme-toggle" type="button" aria-label="Cambiar tema" aria-pressed="false">
+            <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+            <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+            <span class="theme-toggle__label">Oscuro</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="page-grid">
+        <article class="article">
+          <header class="hero">
+            <div class="hero-ornament" aria-hidden="true">S6</div>
+            <ul class="eyebrow">
+              <li class="chip chip--accent">Día 06 · Solución</li>
+              <li class="chip">Rúbrica senior</li>
+              <li class="chip chip--soft">Después de intentarlo</li>
+            </ul>
+            <h1>La solución no es el dataflow. <em>Es el contrato del dato publicado.</em></h1>
+            <p class="lede">
+              Hay muchas formas válidas de resolver estas misiones. Lo que separa una
+              respuesta junior de una Staff no es la cantidad de queries: es saber dónde
+              ocurre el trabajo, qué reemplaza el refresh, qué esquema se publica y cuándo
+              el problema ya no pertenece a Dataflow Gen2.
+            </p>
+
+            <div class="tldr">
+              <p class="tldr__label">Cómo leer esta página</p>
+              <p><strong>No copies.</strong> Compara. Pregúntate qué riesgo viste tú que aquí falta y qué supuesto tuyo no sobreviviría a un refresh con el doble de volumen.</p>
+              <p><strong>Calibra.</strong> La rúbrica es 0–3 por criterio. Un 2 sólido es bueno; no necesitas 3 en todo para avanzar.</p>
+              <p><strong>Anota.</strong> Guarda una decisión que cambiarías después de leer. Ese es el aprendizaje real.</p>
+            </div>
+          </header>
+
+          <section class="section" id="enfoque">
+            <div class="section-head">
+              <span class="section-index">01</span>
+              <h2>Cómo aborda esto un Staff Engineer</h2>
+            </div>
+            <p>
+              Antes de las respuestas concretas, este es el orden mental que uso. Sirve para
+              cualquier dataflow de RetailOps, no solo para el Día 6.
+            </p>
+            <ol class="rail">
+              <li>
+                <span class="rail__dot">1</span>
+                <span class="rail__title">Define qué representa una fila</span>
+                <span class="rail__body">¿Snapshot completo, delta o evento? Eso decide Replace, Append o merge. Elegir el write mode antes de entender la granularidad es el error que produce los duplicados.</span>
+              </li>
+              <li>
+                <span class="rail__dot">2</span>
+                <span class="rail__title">Pregunta dónde se ejecuta el trabajo</span>
+                <span class="rail__body">Si la query pliega, el origen hace el trabajo; si no, el staging de Fabric. La respuesta cambia latencia, costo y qué puedes optimizar.</span>
+              </li>
+              <li>
+                <span class="rail__dot">3</span>
+                <span class="rail__title">Fija el contrato de publicación</span>
+                <span class="rail__body">Update method, schema y dueño de la tabla. Un consumidor con relaciones y medidas no tolera drop/recreate silencioso.</span>
+              </li>
+              <li>
+                <span class="rail__dot">4</span>
+                <span class="rail__title">Decide si el incremental refresh es suficiente</span>
+                <span class="rail__body">Buckets, fixed schema, Replace y full fold. Si hay deletes, late data fuerte u otro escritor, el incremental refresh no es la respuesta completa.</span>
+              </li>
+              <li>
+                <span class="rail__dot">5</span>
+                <span class="rail__title">Elige el motor y el plan B</span>
+                <span class="rail__body">Dataflow para landing y limpieza; notebook para Spark, SCD2 y tests; T-SQL para marts. Si el volumen o la lógica cambian, el plan B debe estar escrito antes del incidente.</span>
+              </li>
+            </ol>
+          </section>
+
+          <section class="section" id="m1">
+            <div class="section-head">
+              <span class="section-index">02</span>
+              <h2>Misión 01 · El cliente que aparecía seis veces</h2>
+            </div>
+
+            <h3>Cómo lo abordaría</h3>
+            <p>
+              Primero verifico que el archivo es un snapshot completo y que
+              <code>customer_id</code> es único por cliente. Después decido el contrato:
+              Replace para el universo, fixed schema para el consumidor, y una validación de
+              conteo antes de publicar. No empiezo por el botón “Refresh”: empiezo por la
+              pregunta “¿qué pasa si vuelvo a ejecutar sin cambiar el archivo?”. Si la
+              respuesta es “crece”, el write mode está mal.
+            </p>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Decisión</th>
+                    <th scope="col">Valor razonable</th>
+                    <th scope="col">Por qué</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Herramienta</th>
+                    <td>Dataflow Gen2</td>
+                    <td>Limpieza declarativa, fuente CSV, volumen moderado y equipo que mantiene reglas de negocio.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Update method</th>
+                    <td>Replace</td>
+                    <td>El origen es un snapshot; reemplazar es idempotente y evita duplicados.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Schema</th>
+                    <td>Fixed</td>
+                    <td>La tabla la consume Power BI; un cambio de columna debe fallar el publish, no borrar relaciones.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Dedup</th>
+                    <td>Por <code>customer_id</code>, última <code>updated_at</code></td>
+                    <td>La clave de negocio define la granularidad; sin ella, el refresh no puede ser determinista.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Schedule</th>
+                    <td>Después del export diario</td>
+                    <td>Refrescar más veces que la fuente no añade frescura; añade costo y riesgo.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Evidencia</th>
+                    <td>Filas leídas, escritas, total destino y refresh ID</td>
+                    <td>El verde no distingue un snapshot correcto de uno duplicado.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>Una respuesta sólida</h3>
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">Contrato de df_customers</span>
+              </div>
+              <pre><code>dataflow df_customers(
+  source = Files/landing/crm/customers.csv,
+  destination = bronze.customers_clean,
+  write = replace,
+  schema = fixed,
+  key = customer_id,
+  schedule = daily_after_export
+):
+
+  clean: trim, lower(email), upper(country), null key check
+  dedup: latest updated_at per customer_id
+  validate: row_count > 0, unique(customer_id), no null key
+  write replace
+  evidence: rows_read, rows_written, duplicates_removed, duration</code></pre>
+            </div>
+
+            <h3>Evidencia de los refrescos</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Refresh</th>
+                    <th scope="col">Cambio en origen</th>
+                    <th scope="col">Filas leídas</th>
+                    <th scope="col">Total destino</th>
+                    <th scope="col">Resultado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">1</th>
+                    <td>Snapshot inicial de 14 filas, 11 claves válidas.</td>
+                    <td>14</td>
+                    <td>11</td>
+                    <td>Carga inicial; el nulo se descarta y los duplicados se colapsan.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">2</th>
+                    <td>Un cliente nuevo y una actualización.</td>
+                    <td>15</td>
+                    <td>12</td>
+                    <td>Incremental aparente por el snapshot; Replace deja el universo correcto.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">3</th>
+                    <td>Sin cambios.</td>
+                    <td>15</td>
+                    <td>12</td>
+                    <td>Rerun idempotente; no crece.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">4</th>
+                    <td>Append en una copia, mismo snapshot.</td>
+                    <td>15</td>
+                    <td>27</td>
+                    <td>El estado no se limpia; el Append añade otra copia.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="callout callout--staff">
+              <div class="callout__icon" aria-hidden="true">★</div>
+              <div>
+                <p class="callout__title">Por qué el refresh 4 es el más importante</p>
+                <p>
+                  Demuestra que el problema no es “el dataflow”: es el write mode. Con
+                  Replace, el mismo refresh deja 12; con Append, deja 27. La frecuencia no
+                  cambia la semántica; solo multiplica el error. Si necesitas histórico,
+                  appendea a una staging y mergea a la tabla publicada con una clave.
+                </p>
+              </div>
+            </div>
+
+            <h3>Fixed vs dynamic schema</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Escenario</th>
+                    <th scope="col">Fixed</th>
+                    <th scope="col">Dynamic</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Renombras una columna</th>
+                    <td>El publish falla; coordinas el cambio.</td>
+                    <td>La tabla puede recrearse; relaciones y medidas pueden perderse.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Añades una columna</th>
+                    <td>Falla hasta que actualizas el destino y el mapeo.</td>
+                    <td>Se adapta, con riesgo de drop/recreate.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Tabla consumida por Power BI</th>
+                    <td>Protege el contrato; es la opción por defecto.</td>
+                    <td>Solo si aceptas recrear y volver a construir el modelo.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Tabla de trabajo sin consumidores</th>
+                    <td>Puede ser rígida de más.</td>
+                    <td>Puede ser cómoda para explorar.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>Cuándo cambiaría a pipeline</h3>
+            <ul>
+              <li>Necesitas ordenar landing, dataflow, notebook y validación en un solo grafo.</li>
+              <li>Necesitas una ruta de fallo que detenga la publicación si el dataflow falla.</li>
+              <li>Necesitas parámetros por ejecución, reintentos o dependencias con otros items.</li>
+              <li>Necesitas alertas y evidencia centralizada, no solo el refresh history del dataflow.</li>
+            </ul>
+
+            <h3>Lo que no haría</h3>
+            <ul>
+              <li>Append a la tabla final “para no perder histórico” sin clave ni merge.</li>
+              <li>Dejar dynamic schema en una tabla con relaciones y medidas.</li>
+              <li>Refrescar cada 15 minutos un snapshot que se genera una vez al día.</li>
+              <li>Declarar éxito sin contar filas y claves únicas.</li>
+              <li>Convertir el dataflow en el dueño del SCD2 y de la dimensión publicada a la vez.</li>
+            </ul>
+
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">Señales de un 3/3 en esta misión</p>
+                <p>
+                  Tres refrescos con números, rerun sin duplicados, prueba de Append en una
+                  copia, decisión explícita de fixed schema y una frase clara sobre cuándo el
+                  pipeline aporta control que el schedule del dataflow no tiene.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="m2">
+            <div class="section-head">
+              <span class="section-index">03</span>
+              <h2>Misión 02 · El refresh que no cabe en la ventana</h2>
+            </div>
+
+            <h3>Cómo lo abordaría</h3>
+            <p>
+              El problema no es “el dataflow es lento”. Es que 120 millones de filas con una
+              ventana de 45 minutos exigen entender qué se lee, qué se mueve y qué se
+              reemplaza. Primero mido el refresh actual y el volumen que cambia; después
+              decido si el incremental refresh reduce lo suficiente o si el motor correcto es
+              Spark. No elijo herramienta antes de tener números.
+            </p>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Criterio</th>
+                    <th scope="col">Dataflow Gen2</th>
+                    <th scope="col">Notebook / Spark</th>
+                    <th scope="col">T-SQL</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Volumen</th>
+                    <td>Moderado; depende de folding y ventana.</td>
+                    <td>Alto; escala con particiones y cluster.</td>
+                    <td>Datos ya en Warehouse; set-based.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Complejidad</th>
+                    <td>Limpieza declarativa; no SCD2 complejo.</td>
+                    <td>SCD2, ventanas, joins grandes, tests.</td>
+                    <td>Marts, agregaciones, MERGE relacional.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Skills</th>
+                    <td>Analistas y Power Query.</td>
+                    <td>Ingeniería con Python/Spark.</td>
+                    <td>Ingeniería/analítica con SQL.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Operación</th>
+                    <td>Refresh gestionado, límites claros.</td>
+                    <td>Más control y más responsabilidad.</td>
+                    <td>Estadísticas, concurrencia y tuning.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Latencia</th>
+                    <td>Minutos; depende del refresh y staging.</td>
+                    <td>Minutos; depende del cluster y del job.</td>
+                    <td>Según query y concurrencia.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>Diseño si se queda en Dataflow</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Setting</th>
+                    <th scope="col">Valor</th>
+                    <th scope="col">Razonamiento</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Columna de filtro</th>
+                    <td><code>event_date</code></td>
+                    <td>Date/DateTime fiable y indexada en el origen; permite filtrar y detectar cambios.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Ventana</th>
+                    <td>90 días</td>
+                    <td>Cubre el histórico que el negocio consulta; el resto queda fuera del refresh.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Bucket</th>
+                    <td>7 días</td>
+                    <td>13 buckets, por debajo de 50. Con bucket diario serían 90 y no cabría.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Detección</th>
+                    <td>Máximo de <code>event_date</code></td>
+                    <td>Si el máximo no cambia, el bucket se salta; es el mecanismo documentado.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Schema</th>
+                    <td>Fixed</td>
+                    <td>Obligatorio para incremental refresh; evita cambios silenciosos.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Update method</th>
+                    <td>Replace</td>
+                    <td>El único soportado por incremental refresh; reemplaza por bucket.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Full fold</th>
+                    <td>Recomendado; puedes exigirlo en la configuración</td>
+                    <td>Evita traer datos sin filtro y perder el beneficio del incremental; si no pliega, revisa el diseño.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Destino</th>
+                    <td>Lakehouse o Warehouse</td>
+                    <td>Soportados; Warehouse exige staging y mismo workspace.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="callout callout--warn">
+              <div class="callout__icon" aria-hidden="true">!</div>
+              <div>
+                <p class="callout__title">La cuenta que debes enseñar</p>
+                <p>
+                  90 días ÷ 7 días = 13 buckets. Si añades cuatro queries con el mismo
+                  patrón, son 52; el límite por dataflow es 150, así que caben, pero cada
+                  query tiene su propio límite de 50. Si el negocio pidiera 365 días con
+                  buckets semanales, serían 53 por query y tendrías que subir el bucket o
+                  dividir. No configures “a ver si cabe”.
+                </p>
+              </div>
+            </div>
+
+            <h3>Late data, deletes y otros escritores</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Riesgo</th>
+                    <th scope="col">Qué hace el incremental refresh</th>
+                    <th scope="col">Qué necesitas además</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Fila tardía en un bucket viejo</th>
+                    <td>Puede no reprocesar el bucket si el máximo no cambia.</td>
+                    <td>Ventana de reproceso, merge downstream o aceptar la latencia con SLA explícito.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Delete en el origen</th>
+                    <td>No lo detecta; el destino conserva el registro.</td>
+                    <td>CDC o reconciliación por clave; el incremental refresh no es CDC.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Otro proceso escribe la tabla</th>
+                    <td>El seguimiento de archivos puede entrar en conflicto.</td>
+                    <td>Un solo dueño o separar la tabla de aterrizaje de la publicada.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Mantenimiento Delta</th>
+                    <td><code>OPTIMIZE</code> y <code>REORG</code> no están soportados en tablas con incremental refresh.</td>
+                    <td>Planifica mantenimiento fuera de esa tabla o cambia el patrón.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Overhead de buckets</th>
+                    <td>Puede ser mayor que el ahorro si hay muchos buckets pequeños.</td>
+                    <td>Mide; si el refresh completo es más eficiente, desactiva el incremental.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>Evidencia esperada</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Prueba</th>
+                    <th scope="col">Resultado esperado</th>
+                    <th scope="col">Evidencia</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Refresh dentro de la ventana</th>
+                    <td>Duración menor a 45 minutos con el volumen real.</td>
+                    <td>Refresh history: inicio, fin, duración y filas.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Solo buckets cambiados</th>
+                    <td>Los buckets sin cambios no se reprocesan.</td>
+                    <td>Actividad y filas leídas por bucket; comparación entre runs.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Fila tardía</th>
+                    <td>Se detecta el hueco y se decide cómo rescatarla.</td>
+                    <td>Clave ausente, bucket afectado y ventana de reproceso.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Delete</th>
+                    <td>Se documenta que no se captura y la alternativa.</td>
+                    <td>Anti-join o CDC propuesto, con latencia y costo.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Plan B</th>
+                    <td>Notebook o híbrido si no cabe o la lógica crece.</td>
+                    <td>Benchmark del refresh actual y estimación del job Spark.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="callout callout--staff">
+              <div class="callout__icon" aria-hidden="true">★</div>
+              <div>
+                <p class="callout__title">La versión más fuerte</p>
+                <p>
+                  No defiende “Dataflow sí” o “Dataflow no”: defiende una decisión con
+                  números. Si el incremental refresh deja el refresh en 30 minutos y el
+                  negocio tolera la latencia de una reconciliación nocturna, el dataflow es
+                  suficiente. Si el refresh sigue en 70 minutos o el SCD2 aparece, el
+                  híbrido —Dataflow para landing, notebook para silver— es más honesto que
+                  forzar el motor.
+                </p>
+              </div>
+            </div>
+
+            <h3>Lo que no haría</h3>
+            <ul>
+              <li>Configurar 90 buckets diarios sin comprobar el límite de 50.</li>
+              <li>Prometer deletes con incremental refresh.</li>
+              <li>Dejar que Spark y el dataflow escriban la misma tabla.</li>
+              <li>Elegir notebook sin medir el volumen ni el costo del cluster.</li>
+              <li>Cambiar el destino a Warehouse sin revisar staging, fixed schema y mismo workspace.</li>
+            </ul>
+
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">Señales de un 3/3 en esta misión</p>
+                <p>
+                  Decisión con criterios medibles, settings completos, cuenta de buckets
+                  correcta, análisis honesto de late data y deletes, conflicto de escritores
+                  resuelto y plan B con evidencia.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="m3">
+            <div class="section-head">
+              <span class="section-index">04</span>
+              <h2>Misión 03 · 4,8 millones de clientes y una campaña duplicada</h2>
+            </div>
+
+            <h3>Reconstrucción del incidente</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Hora / día</th>
+                    <th scope="col">Qué pasó</th>
+                    <th scope="col">Evidencia que faltaba</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Día 1 · 08:00</th>
+                    <td>Se crea <code>df_customers</code> con Append “para conservar histórico”.</td>
+                    <td>Definición del contrato: snapshot vs delta y clave de negocio.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Día 1 · 12:00</th>
+                    <td>Primer refresh: 800.000 filas. El total parece correcto.</td>
+                    <td>Conteo esperado y validación de claves únicas.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Día 1 · 16:00</th>
+                    <td>Segundo refresh: otras 800.000. El total ya es 1,6 M.</td>
+                    <td>Alerta de variación de volumen.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Día 2–7</th>
+                    <td>Seis refrescos diarios; el total llega a 33,6 M.</td>
+                    <td>Comparación con la línea base y duplicate rate.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Día 5</th>
+                    <td>Alguien renombra una columna y publica con dynamic schema.</td>
+                    <td>Contrato de esquema y revisión de impacto en Power BI.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Día 7 · 08:30</th>
+                    <td>La campaña sale a 4,8 M “clientes activos”; el modelo perdió relaciones.</td>
+                    <td>Validación previa a la campaña y owner de la tabla.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p>
+              <strong>Cuantificación:</strong> 800.000 clientes × 6 refrescos al día =
+              4,8 millones de filas nuevas por día. En siete días, 33,6 millones de filas.
+              Si el dashboard cuenta “activos” sobre las últimas 24 horas, ve 4,8 millones
+              en lugar de 800.000: cinco copias de más por cliente. La causa raíz no es “el
+              CRM” ni “el refresh”: es Append sobre un snapshot completo sin clave ni
+              deduplicación, amplificado por una frecuencia que no correspondía a la
+              frecuencia del export.
+            </p>
+
+            <p>
+              <strong>Segunda causa:</strong> dynamic schema sobre una tabla consumida por
+              Power BI. El refresh terminó en verde, pero la tabla se recreó y el modelo
+              perdió relaciones y medidas. Son dos fallos distintos: uno de write mode y
+              otro de contrato de esquema. Se corrigen con controles distintos.
+            </p>
+
+            <h3>Diseño objetivo</h3>
+            <div class="arch">
+              <div class="arch__layer">
+                <p class="arch__label">Ingesta</p>
+                <div class="arch__boxes">
+                  <div class="arch__box">CSV / CRM<small>snapshot diario</small></div>
+                  <div class="arch__box arch__box--accent">Dataflow<small>limpieza + Replace</small></div>
+                  <div class="arch__box">bronze<small>customers_clean</small></div>
+                </div>
+              </div>
+              <div class="arch__arrow" aria-hidden="true">↓</div>
+              <div class="arch__layer">
+                <p class="arch__label">Publicación</p>
+                <div class="arch__boxes">
+                  <div class="arch__box">Notebook<small>SCD2 / merge</small></div>
+                  <div class="arch__box arch__box--teal">silver.customers<small>una fila vigente</small></div>
+                  <div class="arch__box">Power BI<small>modelo estable</small></div>
+                </div>
+              </div>
+              <div class="arch__arrow" aria-hidden="true">↓</div>
+              <div class="arch__layer">
+                <p class="arch__label">Operación</p>
+                <div class="arch__boxes">
+                  <div class="arch__box arch__box--amber">Pipeline<small>orden + failure path</small></div>
+                  <div class="arch__box">Validación<small>conteo, claves, duplicados</small></div>
+                  <div class="arch__box">Alerta + runbook<small>owner y recuperación</small></div>
+                </div>
+              </div>
+            </div>
+
+            <h3>Decisión de motor y contrato</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Decisión</th>
+                    <th scope="col">Alternativa</th>
+                    <th scope="col">Por qué la elegiría</th>
+                    <th scope="col">Consecuencia</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Dataflow para bronze</th>
+                    <td>Notebook para todo</td>
+                    <td>La limpieza es declarativa y el equipo de marketing puede mantenerla; el volumen del snapshot cabe.</td>
+                    <td>Menos control fino; el notebook sigue siendo necesario para SCD2.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Replace + fixed schema</th>
+                    <td>Append + dynamic schema</td>
+                    <td>Snapshot completo y consumidor con relaciones; el rerun es idempotente y el esquema es estable.</td>
+                    <td>Un cambio de columna requiere coordinación y puede fallar el publish.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Notebook para SCD2</th>
+                    <td>SCD2 en el dataflow</td>
+                    <td>El dataflow no gestiona vigencias; el notebook permite MERGE, tests y reglas de comparación.</td>
+                    <td>Más código y otro runtime que operar.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Pipeline con failure path</th>
+                    <td>Solo schedule del dataflow</td>
+                    <td>Detiene la publicación si el dataflow o el notebook fallan; ordena y deja evidencia.</td>
+                    <td>Una pieza más que mantener, pero operable.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Frecuencia diaria</th>
+                    <td>Cada cuatro horas</td>
+                    <td>El export es diario; refrescar más no añade datos y multiplica el riesgo.</td>
+                    <td>Menos frescura aparente, más coherencia y menos costo.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>ADR de ejemplo</h3>
+            <div class="glossary">
+              <div class="glossary__row">
+                <span class="glossary__term">Decisión</span>
+                <span class="glossary__def">Dataflow <code>df_customers</code> para landing y limpieza con Replace y fixed schema en <code>bronze.customers_clean</code>; notebook para SCD2 en <code>silver.customers</code>; pipeline para orden, validación y failure path.</span>
+              </div>
+              <div class="glossary__row">
+                <span class="glossary__term">Alternativas</span>
+                <span class="glossary__def">Dataflow único con Append; notebook para todo; T-SQL para la dimensión; full refresh cada cuatro horas.</span>
+              </div>
+              <div class="glossary__row">
+                <span class="glossary__term">Por qué</span>
+                <span class="glossary__def">El snapshot es completo y la tabla la consume Power BI. Replace es idempotente, fixed schema protege el modelo y SCD2 necesita MERGE, no un dataflow de snapshots.</span>
+              </div>
+              <div class="glossary__row">
+                <span class="glossary__term">Consecuencia</span>
+                <span class="glossary__def">Más piezas y coordinación de esquema; a cambio, un rerun seguro, un modelo estable y una recuperación posible sin arqueología.</span>
+              </div>
+            </div>
+
+            <h3>Runbook de recuperación</h3>
+            <ol>
+              <li><strong>Detectar:</strong> alerta de volumen o duplicate rate; identificar refresh IDs, ventana y filas afectadas.</li>
+              <li><strong>Contener:</strong> pausar el schedule y la publicación; no re-ejecutar con Append; preservar la tabla contaminada para auditoría.</li>
+              <li><strong>Medir:</strong> contar filas por clave, comparar con la línea base de 800.000 y determinar los lotes contaminados.</li>
+              <li><strong>Reparar:</strong> reconstruir la tabla desde el snapshot limpio o hacer MERGE de la versión correcta; no borrar “filas de más” sin clave.</li>
+              <li><strong>Validar:</strong> claves únicas, total dentro de rango, relaciones y medidas restauradas, comparación con el cierre anterior.</li>
+              <li><strong>Comunicar:</strong> impacto, causa, hora de recuperación y siguiente actualización.</li>
+              <li><strong>Aprender:</strong> postmortem sin culpables; añadir el control que faltó y probarlo con un fallo simulado.</li>
+            </ol>
+
+            <h3>Métricas que demuestran que no vuelve</h3>
+            <ul>
+              <li><strong>Duplicate rate</strong> por clave y por lote (objetivo 0).</li>
+              <li><strong>Row-count variance</strong> contra la línea base (objetivo dentro de un margen acordado).</li>
+              <li><strong>Refresh duration</strong> contra la ventana (objetivo con margen).</li>
+              <li><strong>Schema-change failures</strong> detectados en publish, no en el dashboard (objetivo 0 silenciosos).</li>
+              <li><strong>Detección</strong>: tiempo entre fallo y alerta; <strong>recuperación</strong>: tiempo hasta validar (objetivos del SLA).</li>
+            </ul>
+
+            <h3>Lo que no haría</h3>
+            <ul>
+              <li>Re-ejecutar “a ver si sale” sin saber qué write mode y qué esquema tiene el dataflow.</li>
+              <li>Borrar filas “duplicadas” sin una clave y sin comparar con el snapshot.</li>
+              <li>Dejar dynamic schema en la tabla que consume Power BI.</li>
+              <li>Mantener el schedule cada cuatro horas con un export diario.</li>
+              <li>Ocultar el costo del staging, del refresh frecuente o del cambio de motor.</li>
+            </ul>
+
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">Señales de un 3/3 en esta misión</p>
+                <p>
+                  Línea de tiempo con evidencia, cuantificación correcta, dos causas raíz
+                  separadas (write mode y schema), diseño con dueño por capa, decisión de
+                  motor justificada, runbook que no borra datos buenos y métricas con
+                  umbral.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="rubrica">
+            <div class="section-head">
+              <span class="section-index">05</span>
+              <h2>Rúbrica senior</h2>
+            </div>
+            <p>
+              Seis criterios, 0–3 cada uno. El curso considera aprobado un promedio
+              ≥ 2,5 y ningún criterio en 0. No es una nota escolar: es una calibración
+              para saber qué reforzar antes del Día 7.
+            </p>
+
+            <div class="rubric">
+              <div class="rubric__row rubric__row--head">
+                <span>Criterio</span><span>Puntos</span><span>Qué mira un Staff</span>
+              </div>
+              <div class="rubric__row">
+                <span>Corrección técnica</span><span class="rubric__score">0–3</span><span>El snapshot se publica una vez por clave, el rerun no duplica y el esquema no rompe al consumidor.</span>
+              </div>
+              <div class="rubric__row">
+                <span>Trade-offs</span><span class="rubric__score">0–3</span><span>Compara Dataflow/notebook/T-SQL, Replace/Append, fixed/dynamic y full/incremental con consecuencias, no eslóganes.</span>
+              </div>
+              <div class="rubric__row">
+                <span>Operación</span><span class="rubric__score">0–3</span><span>Schedule, failure path, validaciones, logs, owner y runbook de recuperación.</span>
+              </div>
+              <div class="rubric__row">
+                <span>Costo y performance</span><span class="rubric__score">0–3</span><span>Reconoce folding, staging, Fast Copy, frecuencia y buckets; mide refresh y filas, no solo el verde.</span>
+              </div>
+              <div class="rubric__row">
+                <span>Seguridad y gobierno</span><span class="rubric__score">0–3</span><span>Conexiones con identidad de mínimo privilegio, gateway operado, esquema fijado y dueño de la tabla.</span>
+              </div>
+              <div class="rubric__row">
+                <span>Comunicación</span><span class="rubric__score">0–3</span><span>Explica la decisión en 90 segundos, con contexto, número, trade-off y plan B.</span>
+              </div>
+            </div>
+
+            <div class="score-scale">
+              <div class="score score--top">
+                <strong>2.5–3.0</strong>
+                <span>Staff: operable y defendible. Ningún criterio en 0.</span>
+              </div>
+              <div class="score">
+                <strong>2.0–2.4</strong>
+                <span>Sólido: funciona, pero falta un trade-off o una métrica.</span>
+              </div>
+              <div class="score">
+                <strong>1.0–1.9</strong>
+                <span>Junior: el camino feliz funciona; la operación queda para después.</span>
+              </div>
+              <div class="score score--low">
+                <strong>0–0.9</strong>
+                <span>Rehacer: no hay contrato, evidencia ni idempotencia.</span>
+              </div>
+            </div>
+
+            <h3>Qué mide cada misión</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Misión</th>
+                    <th scope="col">Foco principal</th>
+                    <th scope="col">Señal de 3/3</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">01 · Cliente seis veces</th>
+                    <td>Replace, fixed schema, dedup y evidencia.</td>
+                    <td>Tres refrescos con números, rerun sin duplicados y Append documentado.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">02 · Refresh sin ventana</th>
+                    <td>Incremental refresh, buckets, límites y decisión de motor.</td>
+                    <td>Cuenta correcta, late data y deletes analizados, plan B con evidencia.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">03 · Campaña duplicada</th>
+                    <td>Incidente, contrato, SCD2, runbook y métricas.</td>
+                    <td>Dos causas raíz, cuantificación, dueño por capa y recuperación segura.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="callout callout--staff">
+              <div class="callout__icon" aria-hidden="true">★</div>
+              <div>
+                <p class="callout__title">Las cinco señales de una respuesta Staff</p>
+                <p>
+                  1) Contrato de dato explícito. 2) Write mode y schema justificados. 3)
+                  Conocimiento real de folding, staging y límites. 4) Decisión de motor con
+                  plan B. 5) Operación con evidencia, failure path y recuperación. Si falta
+                  una, todavía hay margen.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="cierre">
+            <div class="section-head">
+              <span class="section-index">06</span>
+              <h2>Qué sigue</h2>
+            </div>
+            <p>
+              El Día 7 entra en Spark en Fabric: runtime, notebooks, environments, tablas y
+              schemas del lakehouse, parámetros, <code>notebookutils</code>, librerías,
+              Spark job definitions y concurrencia. Llega con <code>df_customers</code>
+              funcionando y con una decisión escrita sobre qué transformación dejarás en
+              Spark.
+            </p>
+            <div class="callout callout--exam">
+              <div class="callout__icon" aria-hidden="true">DP</div>
+              <div>
+                <p class="callout__title">Antes de cerrar, responde en voz alta</p>
+                <p>
+                  “¿Cuándo un Dataflow Gen2 es la herramienta correcta y cuándo es una
+                  deuda?” Si tu respuesta menciona volumen, folding, write mode, schema,
+                  operación y plan B, estás listo para seguir.
+                </p>
+              </div>
+            </div>
+
+            <div class="hero-actions">
+              <a class="btn btn--primary" href="../lessons/dia-06-dataflow-gen2.html">
+                Volver a la lección
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+              </a>
+              <a class="btn btn--ghost" href="../exercises/dia-06-ejercicios.html">Repetir el laboratorio</a>
+            </div>
+          </section>
+
+          <section class="section" id="referencias">
+            <div class="section-head">
+              <span class="section-index">07</span>
+              <h2>Referencias</h2>
+            </div>
+            <p><strong>Docs verificadas:</strong> 2026-11-30.</p>
+            <ul>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/dataflows-gen2-overview" target="_blank" rel="noopener noreferrer">Differences between Dataflow Gen1 and Dataflow Gen2</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/dataflow-gen2-data-destinations-and-managed-settings" target="_blank" rel="noopener noreferrer">Data destinations and managed settings</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/dataflow-gen2-incremental-refresh" target="_blank" rel="noopener noreferrer">Incremental refresh in Dataflow Gen2</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/dataflow-gen2-performance-best-practices" target="_blank" rel="noopener noreferrer">Dataflow Gen2 performance best practices</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/dataflow-gen2-staged-data-options" target="_blank" rel="noopener noreferrer">Staged data options</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/dataflows-gen2-fast-copy" target="_blank" rel="noopener noreferrer">Fast Copy</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/dataflows-gen2-monitor" target="_blank" rel="noopener noreferrer">Refresh history and monitoring</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/dataflow-activity" target="_blank" rel="noopener noreferrer">Dataflow activity</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/dataflow-gen2-cicd-and-git-integration" target="_blank" rel="noopener noreferrer">Dataflow Gen2 with CI/CD and Git integration</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/data-factory-limitations" target="_blank" rel="noopener noreferrer">Data Factory limitations</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/power-query/query-folding-basics" target="_blank" rel="noopener noreferrer">Query folding basics</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/dp-700" target="_blank" rel="noopener noreferrer">DP-700 study guide</a></li>
+            </ul>
+          </section>
+
+          <nav class="lesson-nav" aria-label="Navegación">
+            <a href="../exercises/dia-06-ejercicios.html">
+              <span class="lesson-nav__dir">Anterior</span>
+              <span class="lesson-nav__title">Laboratorio del Día 06</span>
+            </a>
+            <a href="../index.html#recorrido">
+              <span class="lesson-nav__dir">Siguiente</span>
+              <span class="lesson-nav__title">Próximamente · Día 07</span>
+            </a>
+          </nav>
+
+          <footer class="site-footer">
+            <span>RetailOps 360 · Microsoft Fabric Master Course · <span data-year>2026</span></span>
+            <div class="site-footer__links">
+              <a href="../lessons/dia-06-dataflow-gen2.html">Lección</a>
+              <a href="../exercises/dia-06-ejercicios.html">Laboratorio</a>
+              <a href="../index.html">Portada</a>
+            </div>
+          </footer>
+        </article>
+
+        <aside class="toc" aria-label="En esta solución">
+          <p class="toc__label">En esta solución</p>
+          <ul>
+            <li><a href="#enfoque">Cómo se aborda</a></li>
+            <li><a href="#m1">01 · Cliente seis veces</a></li>
+            <li><a href="#m2">02 · Refresh sin ventana</a></li>
+            <li><a href="#m3">03 · Campaña duplicada</a></li>
+            <li><a href="#rubrica">Rúbrica</a></li>
+            <li><a href="#cierre">Qué sigue</a></li>
+            <li><a href="#referencias">Referencias</a></li>
+          </ul>
+          <a class="toc__back" href="#contenido">Volver arriba ↑</a>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <script src="../assets/course.js"></script>
+</body>
+</html>
