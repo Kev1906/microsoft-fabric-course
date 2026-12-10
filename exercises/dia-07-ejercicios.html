@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Día 07 · Laboratorio · Spark, notebooks y entornos · RetailOps 360</title>
+  <meta name="description" content="Tres laboratorios del Día 7: notebook parametrizado con environment reproducible, dimensionamiento de pool para una ventana de 45 minutos y el incidente del pipeline que perdió la librería a las 03:12.">
+  <link rel="stylesheet" href="../assets/course.css">
+  <script>
+    try {
+      var t = localStorage.getItem("fabric-theme");
+      if (t) document.documentElement.dataset.theme = t;
+      else if (matchMedia("(prefers-color-scheme: dark)").matches) {
+        document.documentElement.dataset.theme = "dark";
+      }
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+  <div class="reading-progress" id="readingProgress" aria-hidden="true"></div>
+
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="../index.html">
+        <span class="brand-mark">R3</span>
+        <span>
+          <strong>RetailOps 360</strong>
+          <small>Fabric Master Course</small>
+        </span>
+      </a>
+
+      <nav class="side-nav" aria-label="Navegación del curso">
+        <p class="nav-label">Curso</p>
+        <a class="side-link" href="../index.html">Portada del curso</a>
+
+        <p class="nav-label">Fase 0 · Completada</p>
+        <span class="side-link is-complete">Días 01–03 · Fundamentos</span>
+
+        <p class="nav-label">Fase 1 · Ingesta</p>
+        <a class="side-link" href="../lessons/dia-04-data-factory-pipelines-i.html">Día 04 · Pipelines I</a>
+        <a class="side-link" href="../lessons/dia-05-ingesta-incremental.html">Día 05 · Ingesta incremental</a>
+        <a class="side-link" href="../lessons/dia-06-dataflow-gen2.html">Día 06 · Dataflow Gen2</a>
+        <a class="side-link" href="../lessons/dia-07-spark-notebooks-entornos.html">Día 07 · Spark y entornos</a>
+        <a class="side-link side-link--sub" href="../lessons/dia-07-spark-notebooks-entornos.html">Lección</a>
+        <a class="side-link side-link--sub is-active" href="dia-07-ejercicios.html" aria-current="page">Laboratorio</a>
+        <a class="side-link side-link--sub" href="../solutions/dia-07-solucion.html">Solución</a>
+        <a class="side-link" href="../lessons/dia-08-orquestacion-senior.html">Día 08 · Orquestación senior</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <p class="sidebar-note">75–120 minutos. Reproducir, medir, romper y decidir.</p>
+        <button class="theme-toggle" type="button" aria-label="Cambiar tema" aria-pressed="false">
+          <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+          <span class="theme-toggle__label">Oscuro</span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="main" id="contenido">
+      <div class="topbar">
+        <div class="crumbs">
+          <span>Fase 1</span><span aria-hidden="true">/</span><span>Día 07</span><span aria-hidden="true">/</span><strong>Laboratorio</strong>
+        </div>
+        <div class="topbar-meta">
+          <span class="read-time">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            75–120 min
+          </span>
+          <button class="theme-toggle" type="button" aria-label="Cambiar tema" aria-pressed="false">
+            <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+            <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+            <span class="theme-toggle__label">Oscuro</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="page-grid">
+        <article class="article">
+          <header class="hero">
+            <div class="hero-ornament" aria-hidden="true">L7</div>
+            <ul class="eyebrow">
+              <li class="chip chip--accent">Día 07 · Laboratorio</li>
+              <li class="chip">3 misiones</li>
+              <li class="chip chip--soft">75–120 min</li>
+            </ul>
+            <h1>Que corra en tu editor <em>no significa que corra en producción.</em></h1>
+            <p class="lede">
+              Vas a construir un notebook parametrizado con environment reproducible, a
+              dimensionar el cómputo con números y a reconstruir un incidente en el que el
+              pipeline perdió la librería, la identidad y el lakehouse. La evidencia importa
+              más que el verde.
+            </p>
+
+            <ul class="goals">
+              <li>Parametrizar notebooks y probarlos desde un pipeline con otros valores.</li>
+              <li>Publicar un environment con Runtime 2.0 y librerías en Full.</li>
+              <li>Dimensionar pool, nodos, autoscale y concurrencia con vCores y ventana.</li>
+              <li>Explicar la identidad de ejecución y su impacto en permisos.</li>
+              <li>Reconstruir un incidente de dependencia, contexto y runtime.</li>
+            </ul>
+
+            <div class="tldr">
+              <p class="tldr__label">Cómo trabajar</p>
+              <p><strong>1.</strong> Lee el contexto y escribe tu respuesta sin mirar la solución. <strong>2.</strong> Ejecuta en tu tenant de práctica; no uses datos de empleadores.</p>
+              <p><strong>3.</strong> Documenta evidencia: parámetros recibidos, filas, duración, vCores, identidad y errores. <strong>4.</strong> Al final, compara con la rúbrica y anota una decisión que cambiarías.</p>
+              <p><strong>Regla:</strong> si no puedes explicar qué environment, qué pool, qué lakehouse y qué identidad ejecutaron el notebook, no está terminado.</p>
+            </div>
+          </header>
+
+          <section class="section" id="antes">
+            <div class="section-head">
+              <span class="section-index">00</span>
+              <h2>Antes de empezar</h2>
+            </div>
+            <div class="grid grid--3">
+              <div class="card">
+                <span class="card__kicker">Entorno</span>
+                <h3>Tenant de práctica</h3>
+                <p>Workspace <code>fabric-de-dev</code>, lakehouse <code>lh_retailops</code> y capacity Trial o F. Runtime 2.0 es el default en workspaces nuevos; Copilot no está disponible.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Datos</span>
+                <h3>Sintéticos</h3>
+                <p>Usa <code>bronze.sales_raw</code> de la demo o genera ventas propias con nulos, duplicados y fechas tardías. Nada de datos ni credenciales de tus empleadores.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Evidencia</span>
+                <h3>Bitácora</h3>
+                <p>Guarda parámetros, conteos, duración, vCores pico, identidad y exit value. Una captura sin números no es evidencia.</p>
+              </div>
+            </div>
+
+            <div class="callout callout--warn">
+              <div class="callout__icon" aria-hidden="true">!</div>
+              <div>
+                <p class="callout__title">Plan B si el trial limita el cómputo</p>
+                <p>
+                  En trial no hay nodos X-Large ni XX-Large, y los custom pools requieren
+                  permisos de Admin del workspace. Si no puedes crear un custom pool, usa el
+                  starter para la misión 1 y diseña el pool de la misión 2 en papel con sus
+                  números, límites y trade-offs. Lo que se evalúa es la decisión y la
+                  evidencia, no que el objeto se llame <code>custom</code>.
+                </p>
+              </div>
+            </div>
+
+            <div class="callout callout--staff">
+              <div class="callout__icon" aria-hidden="true">★</div>
+              <div>
+                <p class="callout__title">No hay una única respuesta correcta</p>
+                <p>
+                  Starter, custom, Full, Quick, notebook o SJD pueden ser válidos según
+                  volumen, latencia, skills y operación. La solución no es una plantilla: es un
+                  razonamiento para comparar con el tuyo.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="mision-1">
+            <div class="section-head">
+              <span class="section-index">01</span>
+              <h2>El notebook que solo funciona en tu pantalla</h2>
+            </div>
+
+            <div class="mission">
+              <div class="mission__head">
+                <span class="mission__id"><span class="mission__num">1</span> Guiada · Parameter cell + environment</span>
+                <div class="mission__meta">
+                  <span class="chip">30–40 min</span>
+                  <span class="chip">Dificultad 1/3</span>
+                  <span class="chip chip--soft">Individual</span>
+                </div>
+              </div>
+              <div class="mission__body">
+                <h3>Contexto</h3>
+                <p class="mission__sub">Lunes, 10:15. El notebook de silver funciona en el editor, pero el pipeline de la noche ejecutó la fecha del viernes y escribió en el lakehouse de exploración.</p>
+
+                <div class="message message--email">
+                  <div class="message__meta">
+                    <strong>De: Diego · Data Platform</strong>
+                    <span class="message__time">10:15</span>
+                  </div>
+                  <p class="message__body"><strong>Asunto:</strong> el run de anoche no actualizó silver</p>
+                  <p class="message__body">El pipeline pasó la fecha de ayer, pero la tabla silver sigue con datos del viernes. Además, el default lakehouse del notebook apunta a <code>lh_explore</code>, no a <code>lh_retailops</code>. Necesito el notebook parametrizado, con environment Full y prueba desde el pipeline. Y quiero ver los parámetros que recibió, no una captura del editor.</p>
+                </div>
+
+                <h4>Lo que necesito de ti</h4>
+                <ol>
+                  <li>Crea <code>env_retailops_v1</code> con Runtime 2.0 y una librería pequeña publicada en <strong>Full</strong>.</li>
+                  <li>Crea <code>nb_01_ingest_bronze</code> y <code>nb_02_silver</code> con parameter cell marcada.</li>
+                  <li>Fija <code>lh_retailops</code> como default lakehouse y usa nombres <code>schema.table</code>.</li>
+                  <li>Valida los parámetros al inicio: fecha ISO, batch no vacío, tabla de destino permitida.</li>
+                  <li>Escribe silver con MERGE por <code>sale_id</code> y devuelve un exit value con conteos.</li>
+                  <li>Ejecuta desde <code>pl_ingest_batch</code> con una fecha distinta a la del editor y demuestra que la recibió.</li>
+                  <li>Repite con el mismo batch y demuestra que no duplica.</li>
+                </ol>
+
+                <div class="deliverable">
+                  <strong>Entregable</strong>
+                  Environment publicado + dos notebooks con parameter cell + tabla de tres corridas (parámetros, filas, duración, exit) + prueba de rerun idempotente + nota de qué lakehouse se usó y cómo lo verificaste.
+                </div>
+
+                <h4>Restricciones</h4>
+                <ul>
+                  <li>No uses <code>%pip</code> para la dependencia del pipeline.</li>
+                  <li>No dejes el lakehouse por defecto sin fijar.</li>
+                  <li>No documentes solo “funcionó”: quiero parámetros, conteos y duración.</li>
+                  <li>No cambies el runtime del workspace entero para esta misión.</li>
+                </ul>
+
+                <div class="hint-row">
+                  <details class="reveal">
+                    <summary>Pista 1: la parameter cell no es una variable cualquiera</summary>
+                    <div class="reveal__body">Marca la celda como parameter cell y usa nombres ASCII sin guiones. El pipeline busca esa marca; si no existe, no hay parámetros que inyectar.</div>
+                  </details>
+                  <details class="reveal">
+                    <summary>Pista 2: Full vs Quick</summary>
+                    <div class="reveal__body">Full resuelve y congela dependencias; Quick instala al inicio de la sesión. Si el pipeline o un SJD necesita la librería, Full es el camino. Publica y prueba desde una sesión nueva.</div>
+                  </details>
+                  <details class="reveal">
+                    <summary>Pista 3: el lakehouse se valida, no se supone</summary>
+                    <div class="reveal__body">Imprime o registra el nombre del lakehouse y la ruta de la tabla antes de escribir. Un path relativo con el lakehouse equivocado no da error: escribe en otro sitio.</div>
+                  </details>
+                  <details class="reveal">
+                    <summary>Pista 4: el exit es string</summary>
+                    <div class="reveal__body">Devuelve JSON serializado. Si el padre espera un número, conviértelo allí. No llames a <code>exit</code> dentro de un <code>try-catch</code>.</div>
+                  </details>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="mision-2">
+            <div class="section-head">
+              <span class="section-index">02</span>
+              <h2>384 vCores y una ventana de 45 minutos</h2>
+            </div>
+
+            <div class="mission">
+              <div class="mission__head">
+                <span class="mission__id"><span class="mission__num">2</span> Independiente · dimensionar cómputo</span>
+                <div class="mission__meta">
+                  <span class="chip">35–45 min</span>
+                  <span class="chip">Dificultad 2/3</span>
+                  <span class="chip">Individual</span>
+                </div>
+              </div>
+              <div class="mission__body">
+                <h3>Contexto</h3>
+                <p class="mission__sub">Miércoles, 08:10. Silver procesa 40 millones de filas y debe terminar antes de las 04:00. El pool actual tarda 70 minutos y el equipo propone “subirlo todo a XX-Large”.</p>
+
+                <div class="message">
+                  <div class="message__meta">
+                    <strong>#data-platform</strong>
+                    <span class="message__time">08:10</span>
+                  </div>
+                  <p class="message__body"><strong>Marta:</strong> la ventana es de 45 minutos y el notebook tarda 70. Tenemos F64. ¿Starter, custom Medium o custom Large? ¿Cuántos nodos mínimo y máximo? ¿Autoscale o fijo? Y si corren tres notebooks a la vez, ¿qué pasa con la capacidad? No quiero una respuesta de “más grande”.</p>
+                </div>
+
+                <h4>Lo que necesito de ti</h4>
+                <ol>
+                  <li>Calcula los vCores disponibles en F64 sin burst y con burst de 3×; explica qué significa cada número.</li>
+                  <li>Elige starter o custom y justifica con arranque, tamaño de nodo y control de costo.</li>
+                  <li>Propón tamaño de nodo, mínimo y máximo de nodos, y si usas autoscale o dynamic allocation.</li>
+                  <li>Comprueba si la suma de driver y ejecutores cabe en el presupuesto de vCores.</li>
+                  <li>Analiza qué pasa si tres notebooks compiten a la misma hora y si high concurrency ayuda o no.</li>
+                  <li>Define la evidencia que demostraría que la ventana se cumple sin ahogar la capacidad.</li>
+                  <li>Escribe el plan B si el pool no llega a 45 minutos o si no tienes permisos de Admin.</li>
+                </ol>
+
+                <div class="deliverable">
+                  <strong>Entregable</strong>
+                  Tabla de dimensionamiento (nodo, vCores, mínimo, máximo, driver, ejecutores) + cálculo de capacidad + decisión de autoscale + análisis de concurrencia + evidencia esperada + plan B.
+                </div>
+
+                <h4>Restricciones</h4>
+                <ul>
+                  <li>No propongas XX-Large sin comprobar que está disponible en trial.</li>
+                  <li>No confundas autoscale del pool con dynamic allocation de la aplicación.</li>
+                  <li>No ignores el nodo del driver al sumar vCores.</li>
+                  <li>No prometas 45 minutos sin un benchmark o una estimación con supuestos explícitos.</li>
+                </ul>
+
+                <div class="hint-row">
+                  <details class="reveal">
+                    <summary>Pista 1: la aritmética base</summary>
+                    <div class="reveal__body">1 CU = 2 Spark vCores. F64 = 64 CU = 128 vCores; con burst 3× = 384. Un nodo Medium tiene 8 vCores; Large, 16. El driver también consume.</div>
+                  </details>
+                  <details class="reveal">
+                    <summary>Pista 2: el arranque cuenta</summary>
+                    <div class="reveal__body">Starter sin librerías arranca en 5–10 s; con Full suma 1–3 min. Custom tarda ~3 min. Si la ventana es de 45 minutos, el arranque es parte del SLA.</div>
+                  </details>
+                  <details class="reveal">
+                    <summary>Pista 3: la concurrencia no es gratis</summary>
+                    <div class="reveal__body">Tres notebooks compitiendo consumen vCores del mismo techo. High concurrency reduce arranques, pero solo comparte sesión si coinciden usuario, lakehouse, configuración y librerías.</div>
+                  </details>
+                  <details class="reveal">
+                    <summary>Pista 4: mide antes de escalar</summary>
+                    <div class="reveal__body">Un pool más grande no arregla skew, un join mal diseñado o un shuffle excesivo. Identifica el stage más caro antes de decidir el tamaño.</div>
+                  </details>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="mision-3">
+            <div class="section-head">
+              <span class="section-index">03</span>
+              <h2>03:12 y el pipeline que perdió la librería</h2>
+            </div>
+
+            <div class="mission">
+              <div class="mission__head">
+                <span class="mission__id"><span class="mission__num">3</span> Senior · incidente, contratos y runbook</span>
+                <div class="mission__meta">
+                  <span class="chip">45–60 min</span>
+                  <span class="chip">Dificultad 3/3</span>
+                  <span class="chip chip--soft">Equipo</span>
+                </div>
+              </div>
+              <div class="mission__body">
+                <h3>Contexto</h3>
+                <p class="mission__sub">Jueves, 03:12. El pipeline falla por una librería ausente; a las 06:00 el dashboard sirve datos de anteayer y la cadena decide pedidos con información vieja.</p>
+
+                <div class="message message--alert">
+                  <div class="message__meta">
+                    <strong>De: Carmen · Operations</strong>
+                    <span class="message__time">06:05</span>
+                  </div>
+                  <p class="message__body"><strong>Asunto:</strong> el reporte de reposición está viejo y nadie avisó</p>
+                  <p class="message__body">El pipeline falló a las 03:12 con <code>ModuleNotFoundError</code>. El notebook funcionaba en el editor. Además, el run se ejecutó con otro usuario y escribió en el lakehouse de exploración. Necesito la reconstrucción, la corrección de los tres contratos, la evidencia de que no vuelve y un runbook que no dependa de que alguien mire el Monitoring hub a las 9.</p>
+                </div>
+                <div class="message">
+                  <div class="message__meta">
+                    <strong>#data-platform</strong>
+                    <span class="message__time">06:20</span>
+                  </div>
+                  <p class="message__body"><strong>Diego:</strong> y el equipo quiere migrar a Runtime 2.0 la semana que viene. No quiero otro incidente por un JAR. Dime qué probamos antes y qué hacemos si falla.</p>
+                </div>
+
+                <h4>Lo que necesito de ti</h4>
+                <ol>
+                  <li><strong>Reconstruye el incidente:</strong> línea de tiempo, tres causas raíz separadas (dependencia, identidad, contexto) y evidencia que faltaba.</li>
+                  <li><strong>Cuantifica:</strong> impacto en horas de datos viejos, pedidos afectados y costo de la sesión fallida si puedes estimarlo.</li>
+                  <li><strong>Corrige los contratos:</strong> environment Full, parameter cell, default lakehouse, identidad de ejecución y validación de parámetros.</li>
+                  <li><strong>Decide el runtime:</strong> qué revisas antes de pasar a 2.0, cómo pruebas JARs y wheels y cuál es el rollback.</li>
+                  <li><strong>Operación:</strong> pipeline con failure path, alerta por fallo y freshness, logs y owner.</li>
+                  <li><strong>Runbook:</strong> detectar, contener, medir, reparar, validar y comunicar sin sobrescribir datos buenos.</li>
+                  <li><strong>Métricas:</strong> tres indicadores con umbral que demuestren que no vuelve.</li>
+                </ol>
+
+                <div class="deliverable">
+                  <strong>Entregable</strong>
+                  Tabla de incidente (síntoma, causa, evidencia), cálculo de impacto, diagrama del flujo objetivo, ADR de runtime y environment, runbook y tres métricas con umbral.
+                </div>
+
+                <h4>Restricciones</h4>
+                <ul>
+                  <li>No propongas “añadir un test” sin decir qué comprueba y qué bloquea.</li>
+                  <li>No re-ejecutes con la misma identidad sin comprobar permisos.</li>
+                  <li>No migres el runtime sin inventario de JARs, wheels y settings.</li>
+                  <li>No dejes el dashboard sirviendo datos viejos sin alerta de freshness.</li>
+                  <li>No ocultes el costo del pool, del arranque o de la sesión fallida.</li>
+                </ul>
+
+                <div class="hint-row">
+                  <details class="reveal">
+                    <summary>Pista 1: son tres incidentes, no uno</summary>
+                    <div class="reveal__body">La librería ausente, la identidad y el lakehouse son contratos distintos. Se corrigen con controles distintos y se prueban por separado.</div>
+                  </details>
+                  <details class="reveal">
+                    <summary>Pista 2: la identidad del pipeline no es la tuya</summary>
+                    <div class="reveal__body">La actividad Notebook corre como la última persona que modificó el pipeline. Si esa persona no tiene permisos sobre el lakehouse o el Key Vault, el run falla aunque tú lo hayas probado.</div>
+                  </details>
+                  <details class="reveal">
+                    <summary>Pista 3: el verde no valida freshness</summary>
+                    <div class="reveal__body">El pipeline puede fallar y el reporte seguir sirviendo la última tabla buena. Necesitas una alerta por retraso de datos, no solo por error del job.</div>
+                  </details>
+                  <details class="reveal">
+                    <summary>Pista 4: el runtime es un despliegue</summary>
+                    <div class="reveal__body">Inventaría JARs, wheels, settings y features de Delta. Prueba en un environment con runtime 2.0, no en el workspace entero. Define rollback antes de cambiar.</div>
+                  </details>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="antes-solucion">
+            <div class="section-head">
+              <span class="section-index">04</span>
+              <h2>Antes de abrir la solución</h2>
+            </div>
+            <ul class="checklist">
+              <li>
+                <label>
+                  <input type="checkbox" id="ex7-check-1" data-persist>
+                  <span>Ejecuté los notebooks en mi tenant, no solo los dibujé.</span>
+                </label>
+              </li>
+              <li>
+                <label>
+                  <input type="checkbox" id="ex7-check-2" data-persist>
+                  <span>Tengo tres corridas con parámetros, filas, duración y exit value.</span>
+                </label>
+              </li>
+              <li>
+                <label>
+                  <input type="checkbox" id="ex7-check-3" data-persist>
+                  <span>Publiqué el environment en Full y probé desde una sesión nueva.</span>
+                </label>
+              </li>
+              <li>
+                <label>
+                  <input type="checkbox" id="ex7-check-4" data-persist>
+                  <span>Puedo explicar qué identidad ejecutó el pipeline y qué lakehouse usó.</span>
+                </label>
+              </li>
+              <li>
+                <label>
+                  <input type="checkbox" id="ex7-check-5" data-persist>
+                  <span>Puedo dimensionar un pool con vCores, nodos, autoscale y ventana.</span>
+                </label>
+              </li>
+            </ul>
+
+            <div class="callout callout--staff">
+              <div class="callout__icon" aria-hidden="true">★</div>
+              <div>
+                <p class="callout__title">Cómo usar la solución</p>
+                <p>
+                  No busques una plantilla para replicar. Compara tu razonamiento:
+                  ¿qué contrato viste tú que la solución no vio? ¿Qué supuesto tuyo no
+                  sobreviviría a un cambio de runtime o a un pool más pequeño?
+                </p>
+              </div>
+            </div>
+
+            <div class="hero-actions">
+              <a class="btn btn--primary" href="../solutions/dia-07-solucion.html">
+                Abrir solución y rúbrica
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </a>
+              <a class="btn btn--ghost" href="../lessons/dia-07-spark-notebooks-entornos.html">Volver a la lección</a>
+            </div>
+          </section>
+
+          <section class="section" id="entrevista">
+            <div class="section-head">
+              <span class="section-index">05</span>
+              <h2>Bonus: modo entrevista</h2>
+            </div>
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">Pregunta de 90 segundos</p>
+                <p>
+                  “Tu notebook de 40 millones de filas funciona en el editor y falla en el
+                  pipeline. El equipo quiere subir el pool a XX-Large. ¿Qué revisas, qué
+                  corriges y cómo demuestras que no vuelve?”
+                </p>
+              </div>
+            </div>
+            <p>
+              Una respuesta fuerte menciona: parameter cell, environment Full, runtime,
+              default lakehouse, identidad de ejecución, evidencia con conteos y duración,
+              dimensionamiento con vCores y un control de freshness. Si además distingues
+              “arrancar más rápido” de “ejecutar correctamente”, estás por encima de la media.
+            </p>
+          </section>
+
+          <nav class="lesson-nav" aria-label="Navegación">
+            <a href="../lessons/dia-07-spark-notebooks-entornos.html">
+              <span class="lesson-nav__dir">Anterior</span>
+              <span class="lesson-nav__title">Lección del Día 07</span>
+            </a>
+            <a href="../solutions/dia-07-solucion.html">
+              <span class="lesson-nav__dir">Siguiente</span>
+              <span class="lesson-nav__title">Solución y rúbrica</span>
+            </a>
+          </nav>
+
+          <footer class="site-footer">
+            <span>RetailOps 360 · Microsoft Fabric Master Course · <span data-year>2026</span></span>
+            <div class="site-footer__links">
+              <a href="../lessons/dia-07-spark-notebooks-entornos.html">Lección</a>
+              <a href="../solutions/dia-07-solucion.html">Solución</a>
+              <a href="../index.html">Portada</a>
+            </div>
+          </footer>
+        </article>
+
+        <aside class="toc" aria-label="En este laboratorio">
+          <p class="toc__label">En este laboratorio</p>
+          <ul>
+            <li><a href="#antes">Antes de empezar</a></li>
+            <li><a href="#mision-1">01 · Notebook en tu pantalla</a></li>
+            <li><a href="#mision-2">02 · 384 vCores</a></li>
+            <li><a href="#mision-3">03 · 03:12 sin librería</a></li>
+            <li><a href="#antes-solucion">Antes de la solución</a></li>
+            <li><a href="#entrevista">Modo entrevista</a></li>
+          </ul>
+          <a class="toc__back" href="../solutions/dia-07-solucion.html">Ir a la solución →</a>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <script src="../assets/course.js"></script>
+</body>
+</html>

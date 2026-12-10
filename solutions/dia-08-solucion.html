@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Día 08 · Solución y rúbrica · Orquestación senior · RetailOps 360</title>
+  <meta name="description" content="Solución razonada y rúbrica senior para el laboratorio del Día 8: pipeline metadata-driven, triggers, concurrencia, retry selectivo, idempotencia, failure gate y runbook del incidente de revenue duplicado.">
+  <link rel="stylesheet" href="../assets/course.css">
+  <script>
+    try {
+      var t = localStorage.getItem("fabric-theme");
+      if (t) document.documentElement.dataset.theme = t;
+      else if (matchMedia("(prefers-color-scheme: dark)").matches) {
+        document.documentElement.dataset.theme = "dark";
+      }
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+  <div class="reading-progress" id="readingProgress" aria-hidden="true"></div>
+
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="../index.html">
+        <span class="brand-mark">R3</span>
+        <span>
+          <strong>RetailOps 360</strong>
+          <small>Fabric Master Course</small>
+        </span>
+      </a>
+
+      <nav class="side-nav" aria-label="Navegación del curso">
+        <p class="nav-label">Curso</p>
+        <a class="side-link" href="../index.html">Portada del curso</a>
+
+        <p class="nav-label">Fase 0 · Completada</p>
+        <span class="side-link is-complete">Días 01–03 · Fundamentos</span>
+
+        <p class="nav-label">Fase 1 · Ingesta</p>
+        <a class="side-link" href="../lessons/dia-04-data-factory-pipelines-i.html">Día 04 · Pipelines I</a>
+        <a class="side-link" href="../lessons/dia-05-ingesta-incremental.html">Día 05 · Ingesta incremental</a>
+        <a class="side-link" href="../lessons/dia-06-dataflow-gen2.html">Día 06 · Dataflow Gen2</a>
+        <a class="side-link" href="../lessons/dia-07-spark-notebooks-entornos.html">Día 07 · Spark y entornos</a>
+        <a class="side-link" href="../lessons/dia-08-orquestacion-senior.html">Día 08 · Orquestación senior</a>
+        <a class="side-link side-link--sub" href="../lessons/dia-08-orquestacion-senior.html">Lección</a>
+        <a class="side-link side-link--sub" href="../exercises/dia-08-ejercicios.html">Laboratorio</a>
+        <a class="side-link side-link--sub is-active" href="dia-08-solucion.html" aria-current="page">Solución</a>
+        <a class="side-link is-locked" href="#" aria-disabled="true" tabindex="-1">Día 09 · Modelado en lakehouse</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <p class="sidebar-note">Solo después de intentarlo. El valor está en comparar el razonamiento, no en copiar el manifest.</p>
+        <button class="theme-toggle" type="button" aria-label="Cambiar tema" aria-pressed="false">
+          <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+          <span class="theme-toggle__label">Oscuro</span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="main" id="contenido">
+      <div class="topbar">
+        <div class="crumbs">
+          <span>Fase 1</span><span aria-hidden="true">/</span><span>Día 08</span><span aria-hidden="true">/</span><strong>Solución</strong>
+        </div>
+        <div class="topbar-meta">
+          <span class="read-time">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            30–40 min
+          </span>
+          <button class="theme-toggle" type="button" aria-label="Cambiar tema" aria-pressed="false">
+            <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+            <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+            <span class="theme-toggle__label">Oscuro</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="page-grid">
+        <article class="article">
+          <header class="hero">
+            <div class="hero-ornament" aria-hidden="true">S8</div>
+            <ul class="eyebrow">
+              <li class="chip chip--accent">Día 08 · Solución</li>
+              <li class="chip">Rúbrica senior</li>
+              <li class="chip chip--soft">Después de intentarlo</li>
+            </ul>
+            <h1>La solución no es el ForEach. <em>Es el contrato de publicación.</em></h1>
+            <p class="lede">
+              Hay muchas formas válidas de orquestar 40 fuentes. Lo que separa una
+              respuesta junior de una Staff no es el número de actividades: es saber
+              cuándo arrancar, qué puede repetirse, cuánto paralelismo soporta y qué
+              se bloquea cuando un hijo falla.
+            </p>
+
+            <div class="tldr">
+              <p class="tldr__label">Cómo leer esta página</p>
+              <p><strong>No copies.</strong> Compara. Pregúntate qué riesgo viste tú que aquí falta y qué supuesto tuyo no sobreviviría a 40 fuentes.</p>
+              <p><strong>Calibra.</strong> La rúbrica es 0–3 por criterio. Un 2 sólido es bueno; no necesitas 3 en todo para avanzar.</p>
+              <p><strong>Anota.</strong> Guarda una decisión que cambiarías después de leer. Ese es el aprendizaje real.</p>
+            </div>
+          </header>
+
+          <section class="section" id="enfoque">
+            <div class="section-head">
+              <span class="section-index">01</span>
+              <h2>Cómo aborda esto un Staff Engineer</h2>
+            </div>
+            <p>
+              Antes de las respuestas concretas, este es el orden mental que uso.
+              Sirve para cualquier orquestador de RetailOps, no solo para el Día 8.
+            </p>
+            <ol class="rail">
+              <li>
+                <span class="rail__dot">1</span>
+                <span class="rail__title">Define el contrato de publicación</span>
+                <span class="rail__body">¿Qué significa “listo para consumir”? Conteos, freshness, claves y fuentes completas. Sin esa definición, el orquestador no sabe cuándo publicar.</span>
+              </li>
+              <li>
+                <span class="rail__dot">2</span>
+                <span class="rail__title">Separa configuración de código</span>
+                <span class="rail__body">Manifest para fuentes, prioridad, SLA y owner; pipeline para el flujo; hijo para la transformación. Añadir una fuente debe ser un INSERT.</span>
+              </li>
+              <li>
+                <span class="rail__dot">3</span>
+                <span class="rail__title">Elige el arranque por riesgo</span>
+                <span class="rail__body">Schedule si la llegada es estable; event trigger o run condition si es variable y el productor garantiza atomicidad. Documenta el plan B si preview no está disponible.</span>
+              </li>
+              <li>
+                <span class="rail__dot">4</span>
+                <span class="rail__title">Mide concurrencia e idempotencia juntas</span>
+                <span class="rail__body">El batch count se elige con capacidad y origen. El retry solo es seguro si el hijo es repetible. No son decisiones separadas.</span>
+              </li>
+              <li>
+                <span class="rail__dot">5</span>
+                <span class="rail__title">Diseña el fallo y el runbook</span>
+                <span class="rail__body">Qué se bloquea, a quién se avisa, qué se reintenta y cómo se recupera. El pipeline no termina en el canvas; termina en la operación.</span>
+              </li>
+            </ol>
+          </section>
+
+          <section class="section" id="m1">
+            <div class="section-head">
+              <span class="section-index">02</span>
+              <h2>Misión 01 · El manifiesto de 40 fuentes</h2>
+            </div>
+
+            <h3>Cómo lo abordaría</h3>
+            <p>
+              Primero diseño el manifest como contrato, no como Excel. Cada fila
+              debe tener un nombre único, un target válido, un tipo de carga, un
+              owner y un flag de enabled. Después construyo el padre con Lookup,
+              ForEach, If e Invoke. El hijo recibe todo por parámetros y no lee el
+              manifest: eso lo hace reutilizable y testeable.
+            </p>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Decisión</th>
+                    <th scope="col">Valor razonable</th>
+                    <th scope="col">Por qué</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">Origen del manifest</th><td>Warehouse o tabla Delta en lakehouse</td><td>El Lookup lee datos; si no hay warehouse, el conector Lakehouse mantiene el patrón.</td></tr>
+                  <tr><th scope="row">Filtro</th><td><code>enabled = 1</code> + If Condition</td><td>Defensa en profundidad: la query evita filas y el If documenta la intención.</td></tr>
+                  <tr><th scope="row">ForEach</th><td>Paralelo, batch count 4</td><td>Reduce la ventana sin saturar; se ajusta con medición.</td></tr>
+                  <tr><th scope="row">Hijo</th><td><code>pl_ingest_batch</code> parametrizado</td><td>Reutilizable; no conoce el manifest ni el schedule.</td></tr>
+                  <tr><th scope="row">Batch ID</th><td><code>@concat(pipeline().RunId, '-', item().source_name)</code></td><td>Único por fuente y run; sirve para auditoría y deduplicación.</td></tr>
+                  <tr><th scope="row">Auditoría</th><td>run_id, source, rows_in/out, status, duration</td><td>Permite conciliar y diagnosticar sin abrir cinco runs.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">control.ingest_manifest · DDL T-SQL</span>
+              </div>
+              <pre><code><span class="tok-key">CREATE TABLE</span> control.ingest_manifest (
+  source_name      <span class="tok-key">VARCHAR</span>(100) <span class="tok-key">NOT NULL</span>,
+  source_path      <span class="tok-key">VARCHAR</span>(500) <span class="tok-key">NOT NULL</span>,
+  target_table     <span class="tok-key">VARCHAR</span>(200) <span class="tok-key">NOT NULL</span>,
+  load_type        <span class="tok-key">VARCHAR</span>(20)  <span class="tok-key">NOT NULL</span>,
+  watermark_column <span class="tok-key">VARCHAR</span>(100) <span class="tok-key">NULL</span>,
+  enabled          <span class="tok-key">BIT</span>          <span class="tok-key">NOT NULL</span>,
+  priority         <span class="tok-key">INT</span>          <span class="tok-key">NOT NULL</span>,
+  max_parallel     <span class="tok-key">INT</span>          <span class="tok-key">NOT NULL</span>,
+  sla_minutes      <span class="tok-key">INT</span>          <span class="tok-key">NOT NULL</span>,
+  owner            <span class="tok-key">VARCHAR</span>(100) <span class="tok-key">NOT NULL</span>
+);</code></pre>
+            </div>
+
+            <p>
+              Si el manifest vive en Lakehouse, el equivalente Spark SQL usa
+              <code>STRING</code>, <code>BOOLEAN</code> e <code>INT</code>. Lo que
+              no cambia es el contrato: nombres únicos, targets válidos y ningún
+              secreto en la tabla.
+            </p>
+
+            <h3>Configuración del orquestador</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Actividad</th><th scope="col">Configuración</th><th scope="col">Riesgo que reduce</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">LookupManifest</th><td>Query <code>SELECT * FROM control.ingest_manifest WHERE enabled = 1</code></td><td>No lanzar fuentes deshabilitadas.</td></tr>
+                  <tr><th scope="row">ForEachSource</th><td>Items <code>@activity('LookupManifest').output.value</code>; batch 4</td><td>Ventana acotada sin saturar el origen.</td></tr>
+                  <tr><th scope="row">IfEnabled</th><td><code>@equals(item().enabled, true())</code></td><td>Defensa si la query cambia.</td></tr>
+                  <tr><th scope="row">InvokeIngest</th><td><code>pl_ingest_batch</code> con cuatro parámetros</td><td>Reutilización y contrato explícito.</td></tr>
+                  <tr><th scope="row">Failure branch</th><td>Append <code>failed_sources</code> + alerta + Fail</td><td>No publicar datos parciales.</td></tr>
+                  <tr><th scope="row">Publish gate</th><td>If <code>length(failed_sources) == 0</code></td><td>Separar transformación de publicación.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>Evidencia de los runs</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Run</th><th scope="col">Fuentes</th><th scope="col">Filas</th><th scope="col">Batch IDs</th><th scope="col">Resultado</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">1 · inicial</th><td>4 habilitadas</td><td>sales 1.200.000; customers 800.000; products 200.000; inventory 350.000</td><td>runA-sales, runA-customers, …</td><td>Publica; stores queda fuera por <code>enabled = 0</code>.</td></tr>
+                  <tr><th scope="row">2 · rerun</th><td>4 habilitadas</td><td>Mismos totales</td><td>runB-sales, runB-customers, …</td><td>MERGE deja el mismo estado; no crece.</td></tr>
+                  <tr><th scope="row">3 · nueva fuente</th><td>5 habilitadas</td><td>+ stores 180</td><td>runC-stores</td><td>Se añade con INSERT, sin editar el pipeline.</td></tr>
+                  <tr><th scope="row">4 · fallo forzado</th><td>4 habilitadas; sales falla</td><td>3 fuentes OK; sales error</td><td>runD-sales error</td><td><code>failed_sources</code> no vacío; publish bloqueado; alerta.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="callout callout--staff">
+              <div class="callout__icon" aria-hidden="true">★</div>
+              <div>
+                <p class="callout__title">Por qué el run 4 es el más importante</p>
+                <p>
+                  Demuestra que el pipeline no confunde “terminó” con “publicó”. El
+                  failure path es lo que evita que un dato parcial llegue al
+                  dashboard. Sin run 4, solo probaste el camino feliz.
+                </p>
+              </div>
+            </div>
+
+            <h3>Lo que no haría</h3>
+            <ul>
+              <li>Copiar 40 actividades y llamarlo “pipeline estándar”.</li>
+              <li>Poner el manifest en un Excel compartido sin validación ni versionado.</li>
+              <li>Dejar que el hijo lea el manifest y decida su propio destino.</li>
+              <li>Publicar si una fuente falló, “porque las demás están bien”.</li>
+              <li>Usar el run ID como único batch ID sin la fuente: pierdes trazabilidad por origen.</li>
+            </ul>
+
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">Señales de un 3/3 en esta misión</p>
+                <p>
+                  Manifest validado, cinco fuentes, cuatro habilitadas, dos runs con
+                  totales estables, fuente nueva por INSERT, fallo forzado con
+                  publish bloqueado y batch IDs auditables.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="m2">
+            <div class="section-head">
+              <span class="section-index">03</span>
+              <h2>Misión 02 · La factura que llegó a las 02:10</h2>
+            </div>
+
+            <h3>Cómo lo abordaría</h3>
+            <p>
+              Primero separo dos problemas: <strong>cuándo arrancar</strong> y
+              <strong>cuándo considerar el archivo completo</strong>. El trigger
+              resuelve el primero; la validación de readiness resuelve el segundo.
+              Un event trigger sin validación es solo un schedule que reacciona
+              antes. Después elijo concurrencia y retry; ambos dependen de que el
+              hijo sea idempotente.
+            </p>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Mecanismo</th><th scope="col">Ventaja</th><th scope="col">Riesgo</th><th scope="col">Cuándo lo elegiría</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">Schedule 02:00</th><td>Simple, predecible, barato.</td><td>Arranca antes del archivo; requiere validación explícita.</td><td>Llegada estable y SLA tolerante; o como plan B.</td></tr>
+                  <tr><th scope="row">Schedule 02:45</th><td>Da margen al productor.</td><td>Si el archivo llega a las 03:00, igual falla; si llega a las 02:05, esperas 40 min.</td><td>Llegada con distribución conocida y poca varianza.</td></tr>
+                  <tr><th scope="row">Event trigger</th><td>Reacciona a la llegada; reduce espera.</td><td>Archivo parcial y eventos duplicados.</td><td>Productor con rename atómico o manifiesto de listo.</td></tr>
+                  <tr><th scope="row">Run condition (Preview)</th><td>Espera datos o upstream; coordina ventanas.</td><td>Preview y configuración adicional.</td><td>Dependencia entre pipelines o ventana que debe cubrirse.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p>
+              <strong>Decisión razonable:</strong> event trigger sobre un archivo
+              <code>_READY</code> o manifiesto, no sobre el archivo de datos; si el
+              productor no puede garantizarlo, schedule 02:45 + validación de
+              conteo/schema + publish gate. El trigger por sí solo no es readiness.
+            </p>
+
+            <h3>Concurrencia y retry</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Setting</th><th scope="col">Valor</th><th scope="col">Razonamiento</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">ForEach</th><td>Paralelo, batch 2–4</td><td>El archivo POS debe procesarse sin competir con 20 copias; se mide la ventana.</td></tr>
+                  <tr><th scope="row">Retry</th><td>3, increasing delay, base 30 s, max 600 s</td><td>Solo para timeouts/429/servicio; no para schema o permisos.</td></tr>
+                  <tr><th scope="row">Retry conditions</th><td>Preview: error code 429 / timeout</td><td>Si no está disponible, retry fijo y revisión manual de errores.</td></tr>
+                  <tr><th scope="row">Timeout</th><td>Según SLA, no 12 h por defecto</td><td>Un hijo colgado no debe consumir la ventana completa.</td></tr>
+                  <tr><th scope="row">Idempotencia</th><td>MERGE por <code>sale_id</code> + batch ID</td><td>Un evento duplicado deja el mismo estado.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>Prueba de evento duplicado</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Prueba</th><th scope="col">Resultado esperado</th><th scope="col">Evidencia</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">Mismo archivo, mismo batch ID</th><td>Filas no cambian.</td><td>Conteo antes/después y MERGE idempotente.</td></tr>
+                  <tr><th scope="row">Mismo archivo, batch ID distinto</th><td>Filas no cambian si la clave es la misma.</td><td>MERGE actualiza, no duplica; auditar batch ID.</td></tr>
+                  <tr><th scope="row">Archivo parcial</th><td>No publica; alerta o cuarentena.</td><td>Validación de conteo/schema y publish gate.</td></tr>
+                  <tr><th scope="row">Dos fuentes a la vez</th><td>Ventana dentro del SLA, sin timeouts.</td><td>Duración, batch count y errores del origen.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="callout callout--warn">
+              <div class="callout__icon" aria-hidden="true">!</div>
+              <div>
+                <p class="callout__title">Plan B si preview no está disponible</p>
+                <p>
+                  Si event triggers/run conditions no están en tu tenant o trial,
+                  usa schedule + validación explícita de archivo/conteo y un
+                  pipeline upstream que escriba un manifiesto de “listo”. El
+                  trade-off es latencia y un paso más; la integridad no se negocia.
+                </p>
+              </div>
+            </div>
+
+            <h3>Lo que no haría</h3>
+            <ul>
+              <li>Disparar sobre el archivo de datos sin garantía de atomicidad.</li>
+              <li>Confiar en que el evento se emite una sola vez.</li>
+              <li>Poner retry 10 sobre Append.</li>
+              <li>Subir el batch count para “recuperar” el tiempo perdido.</li>
+              <li>Publicar con un conteo menor al esperado sin alerta.</li>
+            </ul>
+
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">Señales de un 3/3 en esta misión</p>
+                <p>
+                  Decisión de trigger justificada, validación de readiness,
+                  concurrencia y retry medidos, prueba de duplicado, plan B GA y
+                  evidencia de que un archivo parcial no publica.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="m3">
+            <div class="section-head">
+              <span class="section-index">04</span>
+              <h2>Misión 03 · 03:12, pipeline verde, revenue duplicado</h2>
+            </div>
+
+            <h3>Reconstrucción del incidente</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Hora</th><th scope="col">Qué pasó</th><th scope="col">Evidencia que faltaba</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">02:00</th><td>Schedule arranca; el archivo POS aún se escribe.</td><td>Readiness: archivo completo o manifiesto de listo.</td></tr>
+                  <tr><th scope="row">02:10</th><td>Copy lee 60% de las filas y termina en verde.</td><td>Validación de conteo contra el esperado.</td></tr>
+                  <tr><th scope="row">02:14</th><td>Otra fuente falla por timeout; retry 1 de 5.</td><td>Retry selectivo y timeout alineado al SLA.</td></tr>
+                  <tr><th scope="row">02:20</th><td>El retry vuelve a escribir; el hijo usa Append.</td><td>Idempotencia: MERGE o replace.</td></tr>
+                  <tr><th scope="row">02:35</th><td>ForEach termina; <code>pl_publish</code> corre sin gate.</td><td>Failure path que bloquee la publicación.</td></tr>
+                  <tr><th scope="row">07:00</th><td>Reporte semanal +18%; campaña lanzada.</td><td>Alerta de freshness/duplicados y conciliación.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p>
+              <strong>Cuantificación con supuestos explícitos:</strong> si la fuente
+              de ventas tiene 1.200.000 filas y se cargó el 60%, faltan 480.000. Si
+              el retry volvió a escribir el mismo lote parcial de 720.000, el total
+              queda en 1.440.000, un 20% por encima. El +18% del reporte es
+              consistente con esa combinación, pero el número exacto debe salir de
+              la auditoría, no de esta estimación.
+            </p>
+
+            <p>
+              <strong>Cuatro causas, no una:</strong> readiness (archivo parcial),
+              idempotencia (Append + retry), concurrencia (20 copias y timeouts) y
+              failure path (publicación sin gate). Se corrigen con controles
+              distintos y se prueban por separado. Un solo “test” no cubre las
+              cuatro.
+            </p>
+
+            <h3>Diseño objetivo</h3>
+            <div class="arch">
+              <div class="arch__layer">
+                <p class="arch__label">Control</p>
+                <div class="arch__boxes">
+                  <div class="arch__box arch__box--accent">Manifest<small>40 fuentes + owner</small></div>
+                  <div class="arch__box">Lookup<small>enabled = 1</small></div>
+                  <div class="arch__box">Batch ID<small>run + source</small></div>
+                </div>
+              </div>
+              <div class="arch__arrow" aria-hidden="true">↓</div>
+              <div class="arch__layer">
+                <p class="arch__label">Ejecución</p>
+                <div class="arch__boxes">
+                  <div class="arch__box">Event trigger<small>_READY / run condition</small></div>
+                  <div class="arch__box">ForEach<small>batch 2–4</small></div>
+                  <div class="arch__box arch__box--teal">Hijo MERGE<small>idempotente</small></div>
+                </div>
+              </div>
+              <div class="arch__arrow" aria-hidden="true">↓</div>
+              <div class="arch__layer">
+                <p class="arch__label">Gate</p>
+                <div class="arch__boxes">
+                  <div class="arch__box arch__box--amber">Conteos<small>vs esperado</small></div>
+                  <div class="arch__box arch__box--amber">Failure list<small>bloquea publish</small></div>
+                  <div class="arch__box">Alerta<small>owner + run ID</small></div>
+                </div>
+              </div>
+              <div class="arch__arrow" aria-hidden="true">↓ solo si pasa</div>
+              <div class="arch__layer">
+                <p class="arch__label">Publicación</p>
+                <div class="arch__boxes">
+                  <div class="arch__box">Semantic model<small>consumo</small></div>
+                  <div class="arch__box">Freshness<small>KPI</small></div>
+                  <div class="arch__box">Auditoría<small>runbook</small></div>
+                </div>
+              </div>
+            </div>
+
+            <h3>ADR de ejemplo</h3>
+            <div class="glossary">
+              <div class="glossary__row">
+                <span class="glossary__term">Decisión</span>
+                <span class="glossary__def">Orquestador metadata-driven con manifest, Lookup, ForEach batch 4, event trigger sobre <code>_READY</code> (o schedule + validación como plan B), hijo idempotente con batch ID y MERGE, retry selectivo y failure gate que bloquea la publicación.</span>
+              </div>
+              <div class="glossary__row">
+                <span class="glossary__term">Alternativas</span>
+                <span class="glossary__def">40 Copy activities; schedule fijo 02:00; retry 10; Append; publish sin gate; event trigger sobre el archivo de datos.</span>
+              </div>
+              <div class="glossary__row">
+                <span class="glossary__term">Por qué</span>
+                <span class="glossary__def">La llegada es variable, el productor no siempre es atómico y un retry sobre Append duplica. El manifest reduce el coste de añadir fuentes y el gate protege el consumo.</span>
+              </div>
+              <div class="glossary__row">
+                <span class="glossary__term">Consecuencia</span>
+                <span class="glossary__def">Más configuración y una tabla que gobernar; a cambio, un pipeline repetible, observable y seguro de reprocesar.</span>
+              </div>
+            </div>
+
+            <h3>Runbook de recuperación</h3>
+            <ol>
+              <li><strong>Detectar:</strong> alerta de freshness/duplicados o reporte que no cuadra; identificar run ID, fuentes y batch IDs.</li>
+              <li><strong>Contener:</strong> pausar schedule/trigger y publicación; no re-ejecutar con Append; preservar tablas para auditoría.</li>
+              <li><strong>Medir:</strong> contar filas por clave y fuente, comparar con el esperado y localizar el lote parcial/duplicado.</li>
+              <li><strong>Reparar:</strong> corregir readiness e idempotencia; reprocesar con MERGE por clave y batch ID nuevo; no borrar filas sin clave.</li>
+              <li><strong>Validar:</strong> conteos, claves únicas, freshness, comparación con la línea base y publish gate.</li>
+              <li><strong>Comunicar:</strong> impacto, causa, hora de recuperación y siguiente actualización.</li>
+              <li><strong>Aprender:</strong> postmortem sin culpables; añadir el control que faltó y probarlo con un fallo simulado.</li>
+            </ol>
+
+            <h3>Métricas que demuestran que no vuelve</h3>
+            <ul>
+              <li><strong>Manifest completeness:</strong> fuentes habilitadas ejecutadas / esperadas (objetivo 100%).</li>
+              <li><strong>Duplicate rate</strong> por clave y batch (objetivo 0).</li>
+              <li><strong>Freshness lag</strong> de la tabla publicada contra el SLA (objetivo dentro de ventana).</li>
+              <li><strong>Publish blocked</strong> por fallos (contador; cada bloqueo debe tener alerta y owner).</li>
+              <li><strong>Retry rate</strong> y <strong>timeout rate</strong> por fuente (objetivo con margen; tendencia a la baja).</li>
+              <li><strong>MTTD/MTTR</strong> del incidente (objetivo del SLA).</li>
+            </ul>
+
+            <h3>Lo que no haría</h3>
+            <ul>
+              <li>Re-ejecutar el pipeline completo sin corregir la idempotencia.</li>
+              <li>Bajar el retry a 1 y declarar el problema resuelto.</li>
+              <li>Borrar filas “duplicadas” sin clave ni comparación con la fuente.</li>
+              <li>Publicar con un conteo menor al esperado “porque el pipeline está verde”.</li>
+              <li>Dejar el event trigger sobre el archivo de datos sin validación de integridad.</li>
+            </ul>
+
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">Señales de un 3/3 en esta misión</p>
+                <p>
+                  Línea de tiempo con evidencia, cuatro causas separadas, impacto
+                  cuantificado, diseño con readiness/idempotencia/concurrencia/gate,
+                  runbook que no borra datos buenos y métricas con umbral.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="rubrica">
+            <div class="section-head">
+              <span class="section-index">05</span>
+              <h2>Rúbrica senior</h2>
+            </div>
+            <p>
+              Seis criterios, 0–3 cada uno. El curso considera aprobado un promedio
+              ≥ 2,5 y ningún criterio en 0. No es una nota escolar: es una
+              calibración para saber qué reforzar antes del Día 9.
+            </p>
+
+            <div class="rubric">
+              <div class="rubric__row rubric__row--head">
+                <span>Criterio</span><span>Puntos</span><span>Qué mira un Staff</span>
+              </div>
+              <div class="rubric__row">
+                <span>Corrección técnica</span><span class="rubric__score">0–3</span><span>El manifest dirige la ejecución, el rerun no duplica y el fallo bloquea la publicación.</span>
+              </div>
+              <div class="rubric__row">
+                <span>Trade-offs</span><span class="rubric__score">0–3</span><span>Compara schedule/event/run condition, paralelo/secuencial, retry y metadata-driven con consecuencias.</span>
+              </div>
+              <div class="rubric__row">
+                <span>Operación</span><span class="rubric__score">0–3</span><span>Alertas con contexto, owner, runbook, auditoría, freshness y recuperación.</span>
+              </div>
+              <div class="rubric__row">
+                <span>Costo y performance</span><span class="rubric__score">0–3</span><span>Batch count medido, retries selectivos, ventana y capacidad; no solo “terminó”.</span>
+              </div>
+              <div class="rubric__row">
+                <span>Seguridad y gobierno</span><span class="rubric__score">0–3</span><span>Sin secretos en el manifest, identidad de ejecución, permisos y cambio de configuración controlado.</span>
+              </div>
+              <div class="rubric__row">
+                <span>Comunicación</span><span class="rubric__score">0–3</span><span>Explica la decisión en 90 segundos, con contexto, número, trade-off y plan B.</span>
+              </div>
+            </div>
+
+            <div class="score-scale">
+              <div class="score score--top">
+                <strong>2.5–3.0</strong>
+                <span>Staff: operable y defendible. Ningún criterio en 0.</span>
+              </div>
+              <div class="score">
+                <strong>2.0–2.4</strong>
+                <span>Sólido: funciona, pero falta un trade-off o una métrica.</span>
+              </div>
+              <div class="score">
+                <strong>1.0–1.9</strong>
+                <span>Junior: el camino feliz funciona; la operación queda para después.</span>
+              </div>
+              <div class="score score--low">
+                <strong>0–0.9</strong>
+                <span>Rehacer: no hay contrato, evidencia ni idempotencia.</span>
+              </div>
+            </div>
+
+            <h3>Qué mide cada misión</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Misión</th><th scope="col">Foco principal</th><th scope="col">Señal de 3/3</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">01 · Manifiesto</th><td>Lookup, ForEach, If, Invoke, batch ID.</td><td>Fuente nueva por INSERT, rerun estable, fuente deshabilitada omitida.</td></tr>
+                  <tr><th scope="row">02 · Factura 02:10</th><td>Trigger, readiness, concurrencia y retry.</td><td>Archivo parcial no publica, duplicado no duplica, plan B documentado.</td></tr>
+                  <tr><th scope="row">03 · Revenue duplicado</th><td>Incidente, cuatro causas, runbook y métricas.</td><td>Cuantificación, gate, recuperación sin borrar datos buenos y umbrales.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="callout callout--staff">
+              <div class="callout__icon" aria-hidden="true">★</div>
+              <div>
+                <p class="callout__title">Las cinco señales de una respuesta Staff</p>
+                <p>
+                  1) Contrato de publicación explícito. 2) Manifest como
+                  configuración gobernada. 3) Trigger y readiness justificados. 4)
+                  Idempotencia y concurrencia medidas juntas. 5) Failure gate,
+                  alerta y runbook. Si falta una, todavía hay margen.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="cierre">
+            <div class="section-head">
+              <span class="section-index">06</span>
+              <h2>Qué sigue</h2>
+            </div>
+            <p>
+              El Día 9 entra en modelado de lakehouse: bronze/silver/gold con
+              criterio, schemas, diseño de tablas, particiones, tamaño de archivo,
+              Delta features y cuándo una tabla es “gold” de verdad. Llega con el
+              orquestador funcionando y una decisión escrita sobre qué publica y qué
+              solo transforma.
+            </p>
+            <div class="callout callout--exam">
+              <div class="callout__icon" aria-hidden="true">DP</div>
+              <div>
+                <p class="callout__title">Antes de cerrar, responde en voz alta</p>
+                <p>
+                  “¿Qué cuatro contratos debe cumplir un orquestador para no publicar
+                  datos parciales?” Si tu respuesta menciona readiness, idempotencia,
+                  concurrencia y failure gate, estás listo para seguir.
+                </p>
+              </div>
+            </div>
+
+            <div class="hero-actions">
+              <a class="btn btn--primary" href="../lessons/dia-08-orquestacion-senior.html">
+                Volver a la lección
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+              </a>
+              <a class="btn btn--ghost" href="../exercises/dia-08-ejercicios.html">Repetir el laboratorio</a>
+            </div>
+          </section>
+
+          <section class="section" id="referencias">
+            <div class="section-head">
+              <span class="section-index">07</span>
+              <h2>Referencias</h2>
+            </div>
+            <p><strong>Docs verificadas:</strong> 2026-12-10.</p>
+            <ul>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/pipeline-runs" target="_blank" rel="noopener noreferrer">Run, schedule, or use events to trigger a pipeline</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/pipeline-overview" target="_blank" rel="noopener noreferrer">Pipeline overview</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/activity-overview" target="_blank" rel="noopener noreferrer">Activity overview</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/lookup-activity" target="_blank" rel="noopener noreferrer">Lookup activity</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/foreach-activity" target="_blank" rel="noopener noreferrer">ForEach activity</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/if-condition-activity" target="_blank" rel="noopener noreferrer">If Condition activity</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/invoke-pipeline-activity" target="_blank" rel="noopener noreferrer">Invoke pipeline activity</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/activity-retries" target="_blank" rel="noopener noreferrer">Activity retries</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/create-alerts-for-pipeline-runs" target="_blank" rel="noopener noreferrer">Create alerts for pipeline runs</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/expression-language" target="_blank" rel="noopener noreferrer">Expressions and functions</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/pipeline-run-conditions" target="_blank" rel="noopener noreferrer">Run conditions in Fabric pipelines (Preview)</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/cicd-pipelines" target="_blank" rel="noopener noreferrer">CI/CD for pipelines</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/dp-700" target="_blank" rel="noopener noreferrer">DP-700 study guide</a></li>
+            </ul>
+          </section>
+
+          <nav class="lesson-nav" aria-label="Navegación">
+            <a href="../exercises/dia-08-ejercicios.html">
+              <span class="lesson-nav__dir">Anterior</span>
+              <span class="lesson-nav__title">Laboratorio del Día 08</span>
+            </a>
+            <a href="../index.html#recorrido">
+              <span class="lesson-nav__dir">Siguiente</span>
+              <span class="lesson-nav__title">Próximamente · Día 09</span>
+            </a>
+          </nav>
+
+          <footer class="site-footer">
+            <span>RetailOps 360 · Microsoft Fabric Master Course · <span data-year>2026</span></span>
+            <div class="site-footer__links">
+              <a href="../lessons/dia-08-orquestacion-senior.html">Lección</a>
+              <a href="../exercises/dia-08-ejercicios.html">Laboratorio</a>
+              <a href="../index.html">Portada</a>
+            </div>
+          </footer>
+        </article>
+
+        <aside class="toc" aria-label="En esta solución">
+          <p class="toc__label">En esta solución</p>
+          <ul>
+            <li><a href="#enfoque">Cómo se aborda</a></li>
+            <li><a href="#m1">01 · Manifiesto</a></li>
+            <li><a href="#m2">02 · Factura 02:10</a></li>
+            <li><a href="#m3">03 · Revenue duplicado</a></li>
+            <li><a href="#rubrica">Rúbrica</a></li>
+            <li><a href="#cierre">Qué sigue</a></li>
+            <li><a href="#referencias">Referencias</a></li>
+          </ul>
+          <a class="toc__back" href="#contenido">Volver arriba ↑</a>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <script src="../assets/course.js"></script>
+</body>
+</html>

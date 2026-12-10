@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Día 08 · Laboratorio · Orquestación senior · RetailOps 360</title>
+  <meta name="description" content="Tres laboratorios del Día 8: pipeline metadata-driven con Lookup y ForEach, triggers y concurrencia para archivos tardíos, y el incidente del pipeline verde que duplicó ventas.">
+  <link rel="stylesheet" href="../assets/course.css">
+  <script>
+    try {
+      var t = localStorage.getItem("fabric-theme");
+      if (t) document.documentElement.dataset.theme = t;
+      else if (matchMedia("(prefers-color-scheme: dark)").matches) {
+        document.documentElement.dataset.theme = "dark";
+      }
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+  <div class="reading-progress" id="readingProgress" aria-hidden="true"></div>
+
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="../index.html">
+        <span class="brand-mark">R3</span>
+        <span>
+          <strong>RetailOps 360</strong>
+          <small>Fabric Master Course</small>
+        </span>
+      </a>
+
+      <nav class="side-nav" aria-label="Navegación del curso">
+        <p class="nav-label">Curso</p>
+        <a class="side-link" href="../index.html">Portada del curso</a>
+
+        <p class="nav-label">Fase 0 · Completada</p>
+        <span class="side-link is-complete">Días 01–03 · Fundamentos</span>
+
+        <p class="nav-label">Fase 1 · Ingesta</p>
+        <a class="side-link" href="../lessons/dia-04-data-factory-pipelines-i.html">Día 04 · Pipelines I</a>
+        <a class="side-link" href="../lessons/dia-05-ingesta-incremental.html">Día 05 · Ingesta incremental</a>
+        <a class="side-link" href="../lessons/dia-06-dataflow-gen2.html">Día 06 · Dataflow Gen2</a>
+        <a class="side-link" href="../lessons/dia-07-spark-notebooks-entornos.html">Día 07 · Spark y entornos</a>
+        <a class="side-link" href="../lessons/dia-08-orquestacion-senior.html">Día 08 · Orquestación senior</a>
+        <a class="side-link side-link--sub" href="../lessons/dia-08-orquestacion-senior.html">Lección</a>
+        <a class="side-link side-link--sub is-active" href="dia-08-ejercicios.html" aria-current="page">Laboratorio</a>
+        <a class="side-link side-link--sub" href="../solutions/dia-08-solucion.html">Solución</a>
+        <a class="side-link is-locked" href="#" aria-disabled="true" tabindex="-1">Día 09 · Modelado en lakehouse</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <p class="sidebar-note">75–120 minutos. Orquestar, romper, medir y decidir.</p>
+        <button class="theme-toggle" type="button" aria-label="Cambiar tema" aria-pressed="false">
+          <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+          <span class="theme-toggle__label">Oscuro</span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="main" id="contenido">
+      <div class="topbar">
+        <div class="crumbs">
+          <span>Fase 1</span><span aria-hidden="true">/</span><span>Día 08</span><span aria-hidden="true">/</span><strong>Laboratorio</strong>
+        </div>
+        <div class="topbar-meta">
+          <span class="read-time">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            75–120 min
+          </span>
+          <button class="theme-toggle" type="button" aria-label="Cambiar tema" aria-pressed="false">
+            <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+            <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+            <span class="theme-toggle__label">Oscuro</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="page-grid">
+        <article class="article">
+          <header class="hero">
+            <div class="hero-ornament" aria-hidden="true">L8</div>
+            <ul class="eyebrow">
+              <li class="chip chip--accent">Día 08 · Laboratorio</li>
+              <li class="chip">3 misiones</li>
+              <li class="chip chip--soft">75–120 min</li>
+            </ul>
+            <h1>Que el pipeline termine en verde <em>no significa que puedas publicar.</em></h1>
+            <p class="lede">
+              Vas a construir un orquestador metadata-driven, a decidir cómo arranca
+              cuando el archivo llega tarde y a reconstruir un incidente donde el
+              paralelismo y el retry duplicaron ventas. La evidencia importa más que
+              el check verde.
+            </p>
+
+            <ul class="goals">
+              <li>Construir <code>pl_orchestrate</code> con Lookup, ForEach, If e Invoke.</li>
+              <li>Diseñar triggers, concurrencia y retry con criterios medibles.</li>
+              <li>Demostrar idempotencia con batch ID y MERGE.</li>
+              <li>Bloquear la publicación cuando un hijo falla.</li>
+              <li>Reconstruir y operar un incidente de datos duplicados.</li>
+            </ul>
+
+            <div class="tldr">
+              <p class="tldr__label">Cómo trabajar</p>
+              <p><strong>1.</strong> Lee el contexto y escribe tu decisión sin mirar la solución. <strong>2.</strong> Ejecuta en tu tenant de práctica; no uses datos de empleadores.</p>
+              <p><strong>3.</strong> Documenta evidencia: fuentes, batch IDs, filas, duración, estado y alertas. <strong>4.</strong> Al final, compara con la rúbrica y anota una decisión que cambiarías.</p>
+              <p><strong>Regla:</strong> si no puedes explicar cuándo arranca, qué puede repetirse y qué se publica, el orquestador no está terminado.</p>
+            </div>
+          </header>
+
+          <section class="section" id="antes">
+            <div class="section-head">
+              <span class="section-index">00</span>
+              <h2>Antes de empezar</h2>
+            </div>
+            <div class="grid grid--3">
+              <div class="card">
+                <span class="card__kicker">Entorno</span>
+                <h3>Tenant de práctica</h3>
+                <p>Workspace <code>fabric-de-dev</code>, lakehouse <code>lh_retailops</code>, <code>pl_ingest_batch</code> y <code>nb_02_silver</code> del Día 7.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Datos</span>
+                <h3>Sintéticos</h3>
+                <p>Usa el CSV de la demo o genera fuentes propias con duplicados, nulos y timestamps. Nada de datos ni credenciales de empleadores.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Evidencia</span>
+                <h3>Bitácora</h3>
+                <p>Guarda run ID, batch IDs, fuentes habilitadas, filas, duración, estado y alertas. Una captura sin números no es evidencia.</p>
+              </div>
+            </div>
+
+            <div class="callout callout--warn">
+              <div class="callout__icon" aria-hidden="true">!</div>
+              <div>
+                <p class="callout__title">Plan B si el trial no ofrece todas las features</p>
+                <p>
+                  Event triggers, interval-based schedules, run conditions y retry
+                  conditions pueden no estar disponibles en tu tenant o trial. Si no
+                  lo están, diseña la decisión y simula el disparo con un run manual
+                  o un schedule fijo. Lo que se evalúa es el contrato y la evidencia,
+                  no que el objeto se llame event trigger.
+                </p>
+              </div>
+            </div>
+
+            <div class="callout callout--staff">
+              <div class="callout__icon" aria-hidden="true">★</div>
+              <div>
+                <p class="callout__title">No hay una única respuesta correcta</p>
+                <p>
+                  Schedule, event trigger y run condition pueden ser válidos según la
+                  llegada, la atomicidad del productor y la criticidad. La solución
+                  no es una plantilla: es un razonamiento para comparar con el tuyo.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="mision-1">
+            <div class="section-head">
+              <span class="section-index">01</span>
+              <h2>El manifiesto de 40 fuentes</h2>
+            </div>
+
+            <div class="mission">
+              <div class="mission__head">
+                <span class="mission__id"><span class="mission__num">1</span> Guiada · Metadata-driven con Invoke pipeline</span>
+                <div class="mission__meta">
+                  <span class="chip">30–40 min</span>
+                  <span class="chip">Dificultad 1/3</span>
+                  <span class="chip chip--soft">Individual</span>
+                </div>
+              </div>
+              <div class="mission__body">
+                <h3>Contexto</h3>
+                <p class="mission__sub">Lunes, 10:15. El equipo tiene 12 Copy activities copiadas y una fuente nueva tarda medio día en añadirse.</p>
+
+                <div class="message message--email">
+                  <div class="message__meta">
+                    <strong>De: Marta · Analytics Lead</strong>
+                    <span class="message__time">10:15</span>
+                  </div>
+                  <p class="message__body"><strong>Asunto:</strong> cada fuente nueva es una copia de pipeline</p>
+                  <p class="message__body">Tenemos 12 copias casi idénticas. Añadir una fuente es copiar, pegar y rezar. Quiero una tabla de control, un Lookup y un ForEach que llame a <code>pl_ingest_batch</code>. Y quiero ver que deshabilitar una fila no ejecuta esa fuente. No quiero 20 copias en paralelo sin medir.</p>
+                </div>
+
+                <h4>Lo que necesito de ti</h4>
+                <ol>
+                  <li>Crea <code>control.ingest_manifest</code> con al menos 5 fuentes y una deshabilitada.</li>
+                  <li>Parametriza <code>pl_ingest_batch</code> con <code>source_path</code>, <code>target_table</code>, <code>batch_id</code> y <code>run_date</code>.</li>
+                  <li>Construye <code>pl_orchestrate</code> con Lookup, ForEach, If Condition e Invoke pipeline.</li>
+                  <li>Usa <code>@item()</code> y un <code>batch_id</code> que incluya el run ID y la fuente.</li>
+                  <li>Ejecuta dos veces con el mismo <code>run_date</code> y demuestra que el resultado no crece.</li>
+                  <li>Añade una sexta fuente con un <code>INSERT</code> y ejecuta sin tocar el pipeline.</li>
+                  <li>Documenta filas, batch IDs, duración y fuentes ejecutadas.</li>
+                </ol>
+
+                <div class="deliverable">
+                  <strong>Entregable</strong>
+                  Manifest con 5–6 fuentes + <code>pl_orchestrate</code> funcionando + tabla de dos runs (fuentes, filas, batch IDs, duración) + prueba de fuente deshabilitada + prueba de rerun idempotente.
+                </div>
+
+                <h4>Restricciones</h4>
+                <ul>
+                  <li>No crees una actividad por fuente.</li>
+                  <li>No uses <code>Append</code> en el hijo como write mode final.</li>
+                  <li>No pongas batch count 20 “para que termine antes”.</li>
+                  <li>No dejes el manifest sin validación de nombres únicos y targets.</li>
+                </ul>
+
+                <div class="hint-row">
+                  <details class="reveal">
+                    <summary>Pista 1: Lookup devuelve un array</summary>
+                    <div class="reveal__body">El ForEach consume <code>@activity('LookupManifest').output.value</code>. Si el Lookup devuelve una sola fila, revisa la query y el shape del output.</div>
+                  </details>
+                  <details class="reveal">
+                    <summary>Pista 2: el If no es decoración</summary>
+                    <div class="reveal__body">Filtra <code>enabled = 1</code> en la query o usa un If Condition. Haz las dos cosas si quieres defensa en profundidad; documenta cuál manda.</div>
+                  </details>
+                  <details class="reveal">
+                    <summary>Pista 3: el batch ID es la unidad de auditoría</summary>
+                    <div class="reveal__body"><code>@concat(pipeline().RunId, '-', item().source_name)</code> es único por fuente y run. El hijo debe guardarlo en la tabla o en el audit.</div>
+                  </details>
+                  <details class="reveal">
+                    <summary>Pista 4: el rerun no es un evento raro</summary>
+                    <div class="reveal__body">Un retry, un event trigger duplicado o un backfill repiten el hijo. Si el segundo run cambia el total, el problema es el write mode, no el orquestador.</div>
+                  </details>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="mision-2">
+            <div class="section-head">
+              <span class="section-index">02</span>
+              <h2>La factura que llegó a las 02:10</h2>
+            </div>
+
+            <div class="mission">
+              <div class="mission__head">
+                <span class="mission__id"><span class="mission__num">2</span> Independiente · triggers, concurrencia y retry</span>
+                <div class="mission__meta">
+                  <span class="chip">35–45 min</span>
+                  <span class="chip">Dificultad 2/3</span>
+                  <span class="chip chip--soft">Individual</span>
+                </div>
+              </div>
+              <div class="mission__body">
+                <h3>Contexto</h3>
+                <p class="mission__sub">Martes, 08:05. El archivo de POS llega entre 02:00 y 02:40. El schedule arranca a las 02:00 y algunas noches lee un archivo a medio escribir.</p>
+
+                <div class="message">
+                  <div class="message__meta">
+                    <strong>#data-platform</strong>
+                    <span class="message__time">08:05</span>
+                  </div>
+                  <p class="message__body"><strong>Diego:</strong> el schedule de las 02:00 corre antes que el archivo. Ayer leímos 60% de las filas y el pipeline terminó en verde. Hoy el productor escribe a un temporal y renombra al final, pero no siempre. Necesito una decisión: schedule con validación, event trigger o run condition. Y quiero saber qué pasa si el evento se duplica. No quiero un retry de 10 sobre un Append.</p>
+                </div>
+
+                <h4>Lo que necesito de ti</h4>
+                <ol>
+                  <li>Elige el mecanismo de arranque: schedule, event trigger o run condition. Justifica con llegada, atomicidad y criticidad.</li>
+                  <li>Diseña cómo validas que el archivo está completo si el evento no lo garantiza.</li>
+                  <li>Decide concurrencia: sequential o paralelo; batch count; qué pasa si dos fuentes compiten por el mismo origen.</li>
+                  <li>Define el retry: cuántos, con qué intervalo, qué errores sí y cuáles no.</li>
+                  <li>Diseña la idempotencia del hijo para que un evento duplicado no duplique la carga.</li>
+                  <li>Explica qué haces si event triggers/run conditions no están disponibles en tu tenant.</li>
+                  <li>Define la evidencia que demostraría que el archivo tardío no rompe la publicación.</li>
+                </ol>
+
+                <div class="deliverable">
+                  <strong>Entregable</strong>
+                  Decisión de trigger + diseño de validación de readiness + configuración de concurrencia y retry + prueba de evento duplicado o simulación + plan B GA + evidencia esperada.
+                </div>
+
+                <h4>Restricciones</h4>
+                <ul>
+                  <li>No asumas que “archivo creado” significa archivo completo.</li>
+                  <li>No uses event trigger sin idempotencia.</li>
+                  <li>No configures reintentos sobre errores de permisos o schema.</li>
+                  <li>No elijas paralelo alto sin medir capacidad y origen.</li>
+                </ul>
+
+                <div class="hint-row">
+                  <details class="reveal">
+                    <summary>Pista 1: el trigger no valida integridad</summary>
+                    <div class="reveal__body">Un archivo temporal + rename atómico o un archivo de listo reduce el riesgo. Si el productor no lo hace, valida conteo, schema o manifiesto antes de publicar.</div>
+                  </details>
+                  <details class="reveal">
+                    <summary>Pista 2: el evento duplicado es normal</summary>
+                    <div class="reveal__body">Diseña el hijo para que el mismo archivo/batch produzca el mismo estado. Si necesitas deduplicar eventos, usa el event ID o una tabla de control de lotes.</div>
+                  </details>
+                  <details class="reveal">
+                    <summary>Pista 3: el retry es una decisión de error</summary>
+                    <div class="reveal__body">Backoff para transitorios; fallo rápido para permisos, schema y datos inválidos. Si el hijo no es idempotente, no hay retry seguro.</div>
+                  </details>
+                  <details class="reveal">
+                    <summary>Pista 4: run conditions son Preview</summary>
+                    <div class="reveal__body">Si no están disponibles, el plan B es schedule + validación explícita o un pipeline upstream que marque “listo”. Documenta el trade-off.</div>
+                  </details>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="mision-3">
+            <div class="section-head">
+              <span class="section-index">03</span>
+              <h2>03:12, pipeline verde, revenue duplicado</h2>
+            </div>
+
+            <div class="mission">
+              <div class="mission__head">
+                <span class="mission__id"><span class="mission__num">3</span> Senior · incidente, contratos y operación</span>
+                <div class="mission__meta">
+                  <span class="chip">45–60 min</span>
+                  <span class="chip">Dificultad 3/3</span>
+                  <span class="chip chip--soft">Equipo</span>
+                </div>
+              </div>
+              <div class="mission__body">
+                <h3>Contexto</h3>
+                <p class="mission__sub">Miércoles, 07:00. El reporte semanal muestra 18% más ventas. El pipeline terminó en verde, pero una fuente se leyó parcial y otra se duplicó tras un retry.</p>
+
+                <div class="message message--alert">
+                  <div class="message__meta">
+                    <strong>De: Carmen · Operations</strong>
+                    <span class="message__time">07:00</span>
+                  </div>
+                  <p class="message__body"><strong>Asunto:</strong> el reporte semanal no cuadra y el pipeline está verde</p>
+                  <p class="message__body">Compras ya lanzó una campaña con el número inflado. El pipeline dice succeeded. Tenemos 40 fuentes, batch count 20, retry 5 y Append en el hijo. Una fuente llegó tarde y otra falló por timeout. Necesito la reconstrucción, la corrección de los contratos, la evidencia de que no vuelve y un runbook que no dependa de mirar el Monitoring hub a las 9.</p>
+                </div>
+                <div class="message">
+                  <div class="message__meta">
+                    <strong>#data-platform</strong>
+                    <span class="message__time">07:20</span>
+                  </div>
+                  <p class="message__body"><strong>Marta:</strong> y no quiero otro parche. Quiero saber quién es dueño de cada fuente, qué se publica si una falla y cómo medimos que el dato está completo antes de la campaña.</p>
+                </div>
+
+                <h4>Lo que necesito de ti</h4>
+                <ol>
+                  <li><strong>Reconstruye el incidente:</strong> línea de tiempo, cuatro causas raíz (readiness, idempotencia, concurrencia, failure path) y evidencia que faltaba.</li>
+                  <li><strong>Cuantifica:</strong> filas duplicadas/parciales, impacto en revenue y coste del reproceso con supuestos explícitos.</li>
+                  <li><strong>Rediseña el contrato:</strong> manifest, triggers, batch count, retry selectivo, batch ID, MERGE y publish gate.</li>
+                  <li><strong>Decide:</strong> schedule, event trigger o run condition; justifica con atomicidad y criticidad.</li>
+                  <li><strong>Operación:</strong> alerta con contexto, owner, runbook y freshness.</li>
+                  <li><strong>Runbook:</strong> detectar, contener, medir, reparar, validar y comunicar sin borrar datos buenos.</li>
+                  <li><strong>Métricas:</strong> tres indicadores con umbral que demuestren que no vuelve.</li>
+                </ol>
+
+                <div class="deliverable">
+                  <strong>Entregable</strong>
+                  Tabla de incidente (síntoma, causa, evidencia), cálculo de impacto, diagrama del flujo objetivo, ADR de orquestación, runbook y tres métricas con umbral.
+                </div>
+
+                <h4>Restricciones</h4>
+                <ul>
+                  <li>No re-ejecutes el pipeline sin corregir la idempotencia.</li>
+                  <li>No borres filas “duplicadas” sin una clave y sin comparar con la fuente.</li>
+                  <li>No bajes el retry y lo llames arreglo; el problema es el contrato.</li>
+                  <li>No dejes el publish sin gate ni la alerta sin owner.</li>
+                  <li>No ocultes el coste del paralelismo y del reproceso.</li>
+                </ul>
+
+                <div class="hint-row">
+                  <details class="reveal">
+                    <summary>Pista 1: separa las cuatro causas</summary>
+                    <div class="reveal__body">Readiness, idempotencia, concurrencia y failure path son contratos distintos. Se corrigen con controles distintos y se prueban por separado.</div>
+                  </details>
+                  <details class="reveal">
+                    <summary>Pista 2: el verde no valida completeness</summary>
+                    <div class="reveal__body">El pipeline terminó; eso no dice que las 40 fuentes estén completas. La validación necesita conteos, claves, freshness y comparación con la línea base.</div>
+                  </details>
+                  <details class="reveal">
+                    <summary>Pista 3: el retry amplifica</summary>
+                    <div class="reveal__body">Un timeout después de una escritura parcial es el peor caso. Sin MERGE o transacción, el retry añade otra copia. Primero idempotencia, después retry.</div>
+                  </details>
+                  <details class="reveal">
+                    <summary>Pista 4: la recuperación no es “re-ejecutar”</summary>
+                    <div class="reveal__body">Identifica la fuente, el batch y la clave; reconstruye o mergea. Re-ejecutar con Append amplifica el incidente.</div>
+                  </details>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="antes-solucion">
+            <div class="section-head">
+              <span class="section-index">04</span>
+              <h2>Antes de abrir la solución</h2>
+            </div>
+            <ul class="checklist">
+              <li>
+                <label>
+                  <input type="checkbox" id="ex8-check-1" data-persist>
+                  <span>Construí el orquestador en mi tenant, no solo lo dibujé.</span>
+                </label>
+              </li>
+              <li>
+                <label>
+                  <input type="checkbox" id="ex8-check-2" data-persist>
+                  <span>Tengo dos runs con fuentes, batch IDs, filas y duración.</span>
+                </label>
+              </li>
+              <li>
+                <label>
+                  <input type="checkbox" id="ex8-check-3" data-persist>
+                  <span>Demostré que un rerun o evento duplicado no duplica la carga.</span>
+                </label>
+              </li>
+              <li>
+                <label>
+                  <input type="checkbox" id="ex8-check-4" data-persist>
+                  <span>Un hijo fallido bloqueó la publicación y generó alerta.</span>
+                </label>
+              </li>
+              <li>
+                <label>
+                  <input type="checkbox" id="ex8-check-5" data-persist>
+                  <span>Puedo justificar trigger, concurrencia y retry con trade-offs.</span>
+                </label>
+              </li>
+            </ul>
+
+            <div class="callout callout--staff">
+              <div class="callout__icon" aria-hidden="true">★</div>
+              <div>
+                <p class="callout__title">Cómo usar la solución</p>
+                <p>
+                  No busques una plantilla para replicar. Compara tu razonamiento:
+                  ¿qué riesgo viste tú que la solución no vio? ¿Qué supuesto tuyo no
+                  sobreviviría a 40 fuentes o a un archivo parcial?
+                </p>
+              </div>
+            </div>
+
+            <div class="hero-actions">
+              <a class="btn btn--primary" href="../solutions/dia-08-solucion.html">
+                Abrir solución y rúbrica
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </a>
+              <a class="btn btn--ghost" href="../lessons/dia-08-orquestacion-senior.html">Volver a la lección</a>
+            </div>
+          </section>
+
+          <section class="section" id="entrevista">
+            <div class="section-head">
+              <span class="section-index">05</span>
+              <h2>Bonus: modo entrevista</h2>
+            </div>
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">Pregunta de 90 segundos</p>
+                <p>
+                  “Tienes 40 fuentes que llegan entre 01:00 y 04:00, un pipeline
+                  paralelo con retry 5 y datos duplicados. ¿Qué rediseñas y cómo
+                  demuestras que el próximo incidente no publica datos parciales?”
+                </p>
+              </div>
+            </div>
+            <p>
+              Una respuesta fuerte menciona: manifest y Lookup/ForEach, readiness
+              (event/run condition/validación), idempotencia con batch ID y MERGE,
+              concurrencia medida, retry selectivo, failure gate, alerta con
+              contexto, runbook y métricas de freshness/duplicados. Si distingues
+              “pipeline verde” de “dato publicable”, estás por encima de la media.
+            </p>
+          </section>
+
+          <nav class="lesson-nav" aria-label="Navegación">
+            <a href="../lessons/dia-08-orquestacion-senior.html">
+              <span class="lesson-nav__dir">Anterior</span>
+              <span class="lesson-nav__title">Lección del Día 08</span>
+            </a>
+            <a href="../solutions/dia-08-solucion.html">
+              <span class="lesson-nav__dir">Siguiente</span>
+              <span class="lesson-nav__title">Solución y rúbrica</span>
+            </a>
+          </nav>
+
+          <footer class="site-footer">
+            <span>RetailOps 360 · Microsoft Fabric Master Course · <span data-year>2026</span></span>
+            <div class="site-footer__links">
+              <a href="../lessons/dia-08-orquestacion-senior.html">Lección</a>
+              <a href="../solutions/dia-08-solucion.html">Solución</a>
+              <a href="../index.html">Portada</a>
+            </div>
+          </footer>
+        </article>
+
+        <aside class="toc" aria-label="En este laboratorio">
+          <p class="toc__label">En este laboratorio</p>
+          <ul>
+            <li><a href="#antes">Antes de empezar</a></li>
+            <li><a href="#mision-1">01 · Manifiesto de 40 fuentes</a></li>
+            <li><a href="#mision-2">02 · Factura de 02:10</a></li>
+            <li><a href="#mision-3">03 · Revenue duplicado</a></li>
+            <li><a href="#antes-solucion">Antes de la solución</a></li>
+            <li><a href="#entrevista">Modo entrevista</a></li>
+          </ul>
+          <a class="toc__back" href="../solutions/dia-08-solucion.html">Ir a la solución →</a>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <script src="../assets/course.js"></script>
+</body>
+</html>

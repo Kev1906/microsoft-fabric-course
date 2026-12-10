@@ -1,0 +1,2083 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Día 07 · Spark en Fabric: runtime, notebooks y entornos · RetailOps 360</title>
+  <meta name="description" content="Sesión 7 del Microsoft Fabric Master Course: Runtime 2.0, notebooks, parámetros, notebookutils, environments, librerías, pools, autoscale, schemas de lakehouse y Spark job definitions.">
+  <link rel="stylesheet" href="../assets/course.css">
+  <script>
+    try {
+      var t = localStorage.getItem("fabric-theme");
+      if (t) document.documentElement.dataset.theme = t;
+      else if (matchMedia("(prefers-color-scheme: dark)").matches) {
+        document.documentElement.dataset.theme = "dark";
+      }
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+  <div class="reading-progress" id="readingProgress" aria-hidden="true"></div>
+
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="../index.html">
+        <span class="brand-mark">R3</span>
+        <span>
+          <strong>RetailOps 360</strong>
+          <small>Fabric Master Course</small>
+        </span>
+      </a>
+
+      <nav class="side-nav" aria-label="Navegación del curso">
+        <p class="nav-label">Curso</p>
+        <a class="side-link" href="../index.html">Portada del curso</a>
+
+        <p class="nav-label">Fase 0 · Completada</p>
+        <span class="side-link is-complete">Días 01–03 · Fundamentos</span>
+
+        <p class="nav-label">Fase 1 · Ingesta</p>
+        <a class="side-link" href="dia-04-data-factory-pipelines-i.html">Día 04 · Pipelines I</a>
+        <a class="side-link" href="dia-05-ingesta-incremental.html">Día 05 · Ingesta incremental</a>
+        <a class="side-link" href="dia-06-dataflow-gen2.html">Día 06 · Dataflow Gen2</a>
+        <a class="side-link is-active" href="dia-07-spark-notebooks-entornos.html" aria-current="page">Día 07 · Spark y entornos</a>
+        <a class="side-link side-link--sub is-active" href="dia-07-spark-notebooks-entornos.html">Lección</a>
+        <a class="side-link side-link--sub" href="../exercises/dia-07-ejercicios.html">Laboratorio</a>
+        <a class="side-link side-link--sub" href="../solutions/dia-07-solucion.html">Solución</a>
+        <a class="side-link" href="dia-08-orquestacion-senior.html">Día 08 · Orquestación senior</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <p class="sidebar-note">Sesión 7 de 24. 2.5–3 h. Un notebook sin entorno reproducible es una demo, no un pipeline.</p>
+        <button class="theme-toggle" type="button" aria-label="Cambiar tema" aria-pressed="false">
+          <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+          <span class="theme-toggle__label">Oscuro</span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="main" id="contenido">
+      <div class="topbar">
+        <div class="crumbs">
+          <span>Fase 1</span><span aria-hidden="true">/</span><span>Día 07</span><span aria-hidden="true">/</span><strong>Lección</strong>
+        </div>
+        <div class="topbar-meta">
+          <span class="read-time">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            2.5–3 h
+          </span>
+          <button class="theme-toggle" type="button" aria-label="Cambiar tema" aria-pressed="false">
+            <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+            <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+            <span class="theme-toggle__label">Oscuro</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="page-grid">
+        <article class="article">
+          <header class="hero">
+            <div class="hero-ornament" aria-hidden="true">07</div>
+            <ul class="eyebrow">
+              <li class="chip chip--accent">Día 07</li>
+              <li class="chip">Fase 1 · Ingesta</li>
+              <li class="chip">DP-700 · PySpark y Spark settings</li>
+              <li class="chip chip--soft">2.5–3 h</li>
+            </ul>
+            <h1>Tu notebook funciona en tu pantalla. <em>En el pipeline, no.</em></h1>
+            <p class="lede">
+              Hoy separas tres cosas que la UI mezcla: el <strong>código</strong>, el
+              <strong>entorno</strong> y el <strong>cómputo</strong>. Vas a construir un
+              notebook parametrizado, atarlo a un environment reproducible con Runtime 2.0,
+              elegir un pool con números y ejecutarlo desde un pipeline con la misma
+              evidencia que exigirías a las 3 a.m.
+            </p>
+
+            <ul class="goals">
+              <li>Explicar qué aporta Runtime 2.0 y qué rompe un cambio de runtime.</li>
+              <li>Distinguir workspace, environment, notebook y pool: quién manda sobre quién.</li>
+              <li>Parametrizar un notebook y saber qué identidad ejecuta cada tipo de run.</li>
+              <li>Dimensionar cómputo con vCores, nodos, autoscale y sesión inactiva.</li>
+              <li>Construir <code>nb_02_silver</code> con schema, MERGE y evidencia operativa.</li>
+            </ul>
+
+            <div class="hero-actions">
+              <a class="btn btn--primary" href="#recuperacion">
+                Empezar la sesión
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </a>
+              <a class="btn btn--ghost" href="../exercises/dia-07-ejercicios.html">Ir al laboratorio</a>
+            </div>
+
+            <div class="tldr">
+              <p class="tldr__label">En 30 segundos</p>
+              <p><strong>Runtime 2.0 es el runtime GA y por defecto:</strong> Spark 4.1, Java 21, Python 3.13, Delta 4.2. Runtime 1.3 está en EOSA.</p>
+              <p><strong>El environment es el contrato:</strong> runtime, librerías, pool y recursos. Lo que instalas con <code>%pip</code> vive en tu sesión, no en el pipeline.</p>
+              <p><strong>El notebook se parametriza con una parameter cell.</strong> Sin ella, el pipeline ejecuta valores por defecto y tú crees que ejecutó tu fecha.</p>
+              <p><strong>El cómputo se mide:</strong> 1 CU = 2 Spark vCores. Un F64 son 128 vCores, hasta 384 con burst. El pool no es gratis por estar apagado; la sesión sí se factura mientras vive.</p>
+            </div>
+            <p class="meta-note">Docs verificadas: 2026-12-10 · Runtime 2.0: GA y default para workspaces y environments nuevos · Runtime 1.3: EOSA · Notebooks, NotebookUtils y environments: GA · Custom live pools: Preview · Copilot: no disponible en trial y fuera del camino crítico.</p>
+          </header>
+
+          <!-- 00 -->
+          <section class="section" id="recuperacion">
+            <div class="section-head">
+              <span class="section-index">00</span>
+              <h2>Recuperación activa: lo que ya debes tener</h2>
+            </div>
+
+            <p>
+              Los Días 5 y 6 te enseñaron a mover solo lo que cambia y a elegir motor con
+              criterio. Hoy cambias de herramienta otra vez, pero las preguntas no cambian:
+              qué se escribe, con qué contrato, bajo qué identidad y cómo te enteras cuando
+              falla. Responde sin mirar apuntes.
+            </p>
+
+            <div class="quiz">
+              <p class="quiz__label">5 preguntas · 10 minutos</p>
+              <details class="reveal">
+                <summary>1. ¿Qué decide un pipeline, qué decide un notebook y qué decide un dataflow?</summary>
+                <div class="reveal__body">
+                  <p>El <strong>pipeline</strong> decide orden, dependencias, parámetros, reintentos y rutas de fallo. El <strong>notebook</strong> decide transformación con código: joins, ventanas, MERGE, SCD2 y tests. El <strong>dataflow</strong> decide transformación declarativa con Power Query M, destinos y refresh. Los tres pueden escribir la misma tabla, pero solo uno debería ser su dueño.</p>
+                </div>
+              </details>
+              <details class="reveal">
+                <summary>2. ¿Por qué <code>Replace</code> es idempotente y <code>Append</code> no?</summary>
+                <div class="reveal__body">
+                  <p>Porque <code>Replace</code> borra y reescribe el universo: ejecutarlo dos veces deja el mismo estado. <code>Append</code> añade sin comparar: ejecutarlo dos veces con el mismo snapshot duplica. La idempotencia no es una propiedad del motor; es una propiedad del write mode y de la clave.</p>
+                </div>
+              </details>
+              <details class="reveal">
+                <summary>3. ¿Qué ventana usa un watermark y por qué el límite inferior es abierto?</summary>
+                <div class="reveal__body">
+                  <p><code>old &lt; updated_at &lt;= new</code>. El inferior es abierto para no reprocesar la última fila ya conocida; el superior es cerrado para incluir la fila exactamente en el máximo. Si usas <code>&gt;=</code> abajo, repites el borde; si usas <code>&lt;</code> arriba, puedes dejar fuera la fila del máximo.</p>
+                </div>
+              </details>
+              <details class="reveal">
+                <summary>4. ¿Qué no detecta un watermark y qué haces con los deletes?</summary>
+                <div class="reveal__body">
+                  <p>No detecta borrados: una fila que desaparece del origen no aparece en la comparación. Alternativas: CDC si el origen lo soporta, o reconciliación periódica por clave con anti-join, con su latencia y costo documentados.</p>
+                </div>
+              </details>
+              <details class="reveal">
+                <summary>5. ¿Cuándo un dataflow deja de ser la herramienta correcta?</summary>
+                <div class="reveal__body">
+                  <p>Cuando aparece SCD2, lógica con tests o librerías, volumen que no cabe en la ventana, streaming o necesidad de control fino sobre particiones y planes. Ahí el dataflow puede seguir haciendo la landing, pero la transformación se mueve a notebook o T-SQL.</p>
+                </div>
+              </details>
+            </div>
+
+            <div class="callout callout--staff">
+              <div class="callout__icon" aria-hidden="true">★</div>
+              <div>
+                <p class="callout__title">Si fallaste dos o más</p>
+                <p>
+                  Vuelve a los Días 5 y 6 antes de seguir. Hoy vas a escribir Spark, pero el
+                  valor no está en la sintaxis: está en que el notebook sea reproducible,
+                  parametrizable y operable. Sin contrato de datos, un notebook es solo un
+                  script con celdas.
+                </p>
+              </div>
+            </div>
+
+            <div class="agenda" aria-label="Agenda de la sesión">
+              <div class="agenda__item">
+                <span class="agenda__time">00–25 min</span>
+                <strong>Recuperación + gancho</strong>
+                <small>Preguntas, incidente y predicción.</small>
+              </div>
+              <div class="agenda__item">
+                <span class="agenda__time">25–90 min</span>
+                <strong>Modelo + teoría</strong>
+                <small>Runtime, environment, pool, parámetros y schemas.</small>
+              </div>
+              <div class="agenda__item">
+                <span class="agenda__time">90–165 min</span>
+                <strong>Demo + laboratorio</strong>
+                <small><code>nb_02_silver</code>, pipeline y medición.</small>
+              </div>
+              <div class="agenda__item">
+                <span class="agenda__time">165–180 min</span>
+                <strong>Senior + entrevista</strong>
+                <small>Trade-offs, costo y teach-back.</small>
+              </div>
+            </div>
+          </section>
+
+          <!-- 01 -->
+          <section class="section" id="gancho">
+            <div class="section-head">
+              <span class="section-index">01</span>
+              <h2>El pipeline que funcionaba hasta que cambió de cocina</h2>
+            </div>
+
+            <p>
+              Jueves, 03:12. <code>pl_ingest_batch</code> ejecuta <code>nb_02_silver</code>
+              como cada noche. El notebook transforma ventas de bronze a silver, aplica
+              deduplicación y mergea la tabla que consume el dashboard de reposición. En el
+              editor, el analista lo ejecutó tres veces y terminó en verde.
+            </p>
+            <p>
+              En el pipeline falla en la primera celda con
+              <code>ModuleNotFoundError: No module named 'rapidfuzz'</code>. La librería
+              estaba instalada con <code>%pip install rapidfuzz</code> en una celda que el
+              analista borró después de probar. El pipeline no la instala: el comando es
+              de sesión y no forma parte del environment. Además, el notebook se ejecuta bajo
+              la identidad de la última persona que editó el pipeline, no bajo la del
+              analista que lo probó. Y el default lakehouse del notebook apunta a un
+              lakehouse de exploración, no a <code>lh_retailops</code>.
+            </p>
+            <p>
+              A las 06:00, el dashboard de reposición muestra la venta de anteayer. La cadena
+              decide pedidos con datos viejos. Nadie ve un error: el pipeline falló, pero el
+              reporte siguió sirviendo la última tabla buena. El verde del editor no era
+              evidencia de nada.
+            </p>
+
+            <div class="callout callout--story">
+              <div class="callout__icon" aria-hidden="true">◆</div>
+              <div>
+                <p class="callout__title">Lo que un senior ve</p>
+                <p>
+                  No fue “un fallo de Spark”. Fueron tres contratos sin definir:
+                  <strong>dependencias</strong> (la librería no está en el environment),
+                  <strong>identidad</strong> (el pipeline corre con otro usuario) y
+                  <strong>contexto</strong> (el default lakehouse no es el de producción).
+                  El notebook funcionaba en una cocina que no era la del pipeline.
+                </p>
+              </div>
+            </div>
+
+            <div class="quiz">
+              <p class="quiz__label">Antes de leer la teoría</p>
+              <p>¿Cuál de las tres causas habrías detectado antes de ejecutar el pipeline, y con qué prueba?</p>
+              <details class="reveal">
+                <summary>Ver las tres pruebas mínimas</summary>
+                <div class="reveal__body">
+                  <ol>
+                    <li><strong>Dependencias:</strong> publicar el environment en modo Full y ejecutar el notebook desde una sesión nueva, sin <code>%pip</code>. Si falla, la dependencia no estaba en el contrato.</li>
+                    <li><strong>Identidad:</strong> revisar quién modificó por última vez el pipeline y qué permisos tiene sobre el lakehouse, el Key Vault y las tablas. No asumir que es tu usuario.</li>
+                    <li><strong>Contexto:</strong> fijar el default lakehouse en el notebook o en <code>%%configure</code> y verificar el nombre del lakehouse desde la sesión. Un path relativo sin lakehouse correcto escribe en el sitio equivocado.</li>
+                  </ol>
+                  <p>
+                    Ninguna prueba requiere leer el código de transformación. Todas se hacen
+                    antes de culpar a Spark.
+                  </p>
+                </div>
+              </details>
+            </div>
+          </section>
+
+          <!-- 02 -->
+          <section class="section" id="modelo">
+            <div class="section-head">
+              <span class="section-index">02</span>
+              <h2>El modelo mental: la receta, la cocina y el turno</h2>
+            </div>
+
+            <p>
+              Imagina un restaurante. La <strong>receta</strong> es el notebook: pasos,
+              ingredientes y orden. La <strong>cocina</strong> es el environment: qué horno
+              hay, qué utensilios están disponibles y de qué tamaño es la mesa. El
+              <strong>turno</strong> es el pool: cuántos cocineros vienen y durante cuánto
+              tiempo. La <strong>despensa</strong> es el lakehouse: dónde están los
+              ingredientes y en qué estantes.
+            </p>
+            <p>
+              Si llevas tu receta a otra cocina y falta el utensilio, no es que la receta sea
+              mala: es que el contrato de la cocina no lo incluía. Y si el turno se acaba
+              mientras cocinas, la comida no sale, aunque la receta sea perfecta.
+            </p>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">En el restaurante</th>
+                    <th scope="col">En Fabric</th>
+                    <th scope="col">Qué decide</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Receta</th>
+                    <td>Notebook</td>
+                    <td>La lógica: leer, limpiar, unir, mergear y escribir.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Cocina equipada</th>
+                    <td>Environment</td>
+                    <td>Runtime, librerías, pool por defecto y recursos de driver/executor.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Turno de cocina</th>
+                    <td>Spark pool y sesión</td>
+                    <td>Cuántos nodos, de qué tamaño, con qué autoscale y por cuánto tiempo.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Despensa y estantes</th>
+                    <td>Lakehouse y schemas</td>
+                    <td>Dónde viven las tablas, qué esquema las agrupa y quién puede leerlas.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Maître</th>
+                    <td>Pipeline</td>
+                    <td>Quién llama al notebook, con qué parámetros, en qué orden y qué hace si falla.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Plato terminado</th>
+                    <td>Tabla Delta</td>
+                    <td>El contrato que consume Power BI, otro notebook o un warehouse.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">Si solo te llevas una idea</p>
+                <p>
+                  <strong>Un notebook no incluye su entorno.</strong> El código, el runtime,
+                  las librerías, el pool y el lakehouse son decisiones separadas que el
+                  pipeline vuelve a tomar en cada ejecución. Si no están declaradas, no están
+                  garantizadas.
+                </p>
+              </div>
+            </div>
+
+            <div class="arch">
+              <div class="arch__layer">
+                <p class="arch__label">1 · Código versionado</p>
+                <div class="arch__boxes">
+                  <div class="arch__box">Notebook<small>celdas + parameter cell</small></div>
+                  <div class="arch__box">Librería propia<small>wheel o módulo</small></div>
+                  <div class="arch__box">Spark job definition<small>binario + args</small></div>
+                </div>
+              </div>
+              <div class="arch__arrow" aria-hidden="true">↓ se adjunta a</div>
+              <div class="arch__layer">
+                <p class="arch__label">2 · Contrato de ejecución</p>
+                <div class="arch__boxes">
+                  <div class="arch__box arch__box--accent">Environment<small>Runtime 2.0 + libs</small></div>
+                  <div class="arch__box">Pool<small>starter o custom</small></div>
+                  <div class="arch__box">Recursos<small>driver y executor</small></div>
+                </div>
+              </div>
+              <div class="arch__arrow" aria-hidden="true">↓ arranca</div>
+              <div class="arch__layer">
+                <p class="arch__label">3 · Sesión y contexto</p>
+                <div class="arch__boxes">
+                  <div class="arch__box">Spark session<small>vCores y memoria</small></div>
+                  <div class="arch__box arch__box--teal">Default lakehouse<small>schema y tablas</small></div>
+                  <div class="arch__box">Identidad<small>usuario o pipeline</small></div>
+                </div>
+              </div>
+              <div class="arch__arrow" aria-hidden="true">↓ escribe</div>
+              <div class="arch__layer">
+                <p class="arch__label">4 · Resultado observable</p>
+                <div class="arch__boxes">
+                  <div class="arch__box arch__box--amber">Tabla Delta<small>bronze / silver</small></div>
+                  <div class="arch__box">Exit value<small>conteos y estado</small></div>
+                  <div class="arch__box">Monitoring<small>duración y errores</small></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="quiz">
+              <p class="quiz__label">Predice</p>
+              <p>Dos notebooks usan el mismo environment y el mismo lakehouse, pero uno define <code>spark.conf.set("spark.sql.shuffle.partitions", "8")</code> al inicio. ¿Comparten sesión en high concurrency mode?</p>
+              <details class="reveal">
+                <summary>Ver razonamiento</summary>
+                <div class="reveal__body">
+                  <span class="answer answer--no">No necesariamente</span>
+                  <p>
+                    Para compartir sesión, los notebooks deben correr con el mismo usuario,
+                    el mismo default lakehouse, la misma configuración de Spark y las mismas
+                    librerías. Las configuraciones de sesión son parte del contrato. Si
+                    cambian, Fabric puede abrir otra sesión. La alta concurrencia no es
+                    “varios notebooks en el mismo Spark” por defecto: es una coincidencia de
+                    contratos.
+                  </p>
+                </div>
+              </details>
+            </div>
+          </section>
+
+          <!-- 03 -->
+          <section class="section" id="teoria">
+            <div class="section-head">
+              <span class="section-index">03</span>
+              <h2>Teoría esencial: runtime, environment, notebook y cómputo</h2>
+            </div>
+
+            <p>
+              Fabric empaqueta Spark en un <strong>runtime</strong>, lo configura con un
+              <strong>environment</strong>, lo ejecuta en un <strong>pool</strong> y lo
+              controla desde un <strong>notebook</strong> o un <strong>Spark job
+              definition</strong>. Cada capa tiene su propio ciclo de vida. Confundirlas es
+              la causa de la mitad de los incidentes de “funciona en mi pantalla”.
+            </p>
+
+            <h3>Runtime 2.0: qué hay dentro y por qué importa</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Componente</th>
+                    <th scope="col">Runtime 1.3</th>
+                    <th scope="col">Runtime 2.0</th>
+                    <th scope="col">Consecuencia práctica</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Estado</th>
+                    <td>EOSA</td>
+                    <td>GA y default</td>
+                    <td>Los workspaces y environments nuevos arrancan en 2.0; migrar 1.3 es una decisión con fecha.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Apache Spark</th>
+                    <td>3.5.5</td>
+                    <td>4.1</td>
+                    <td>Nuevas APIs, cambios de comportamiento y planes distintos; no es un patch.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Java / Scala</th>
+                    <td>11 / 2.12.17</td>
+                    <td>21 / 2.13.16</td>
+                    <td>Un JAR compilado para Scala 2.12 puede dejar de cargar. Los JAR son el activo más frágil al migrar.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Python</th>
+                    <td>3.11</td>
+                    <td>3.13</td>
+                    <td>Revisa wheels y dependencias nativas; una librería sin wheel para 3.13 falla en el build.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Delta Lake</th>
+                    <td>3.2</td>
+                    <td>4.2</td>
+                    <td>Más features, pero las específicas de 4.x son experimentales y solo para experiencias Spark.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">SO</th>
+                    <td>Mariner 2.0</td>
+                    <td>Mariner 3.0</td>
+                    <td>Cambian librerías del sistema; los binarios nativos también se ven afectados.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p>
+              Runtime 2.0 incluye el <strong>Native Execution Engine</strong>, que ejecuta
+              operadores compatibles en una ruta vectorizada en C++ con Apache Gluten y
+              Velox. Microsoft publica benchmarks de hasta 6× en TPC-DS a escala 1000 con
+              Delta, con aproximadamente 83% de ahorro de cómputo en un clúster de tamaño
+              fijo. Es un benchmark del proveedor: úsalo como hipótesis para tu workload, no
+              como promesa. Se activa con <code>spark.native.enabled</code> y cae a Spark JVM
+              cuando un operador no está soportado.
+            </p>
+
+            <div class="callout callout--warn">
+              <div class="callout__icon" aria-hidden="true">!</div>
+              <div>
+                <p class="callout__title">Delta 4.2 no es “solo una versión más”</p>
+                <p>
+                  Las features específicas de Delta 4.x son experimentales y funcionan solo
+                  en notebooks y Spark job definitions. Si la misma tabla la leen warehouse,
+                  Power BI u otra experiencia, no actives features que cambien el protocolo
+                  sin revisar la interoperabilidad. Una tabla que solo entiende Spark es una
+                  tabla que rompe el resto de la plataforma.
+                </p>
+              </div>
+            </div>
+
+            <h3>Quién manda: workspace, environment, notebook y %%configure</h3>
+            <p>
+              Hay cuatro niveles de configuración y no pesan igual. El workspace define el
+              default; el environment puede sobrescribirlo para los items que lo usan; el
+              notebook puede personalizar la sesión con <code>%%configure</code>; y
+              <code>spark.conf.set</code> cambia propiedades de la aplicación en tiempo de
+              ejecución. Cuando algo “no toma el cambio”, casi siempre hay dos niveles
+              peleando.
+            </p>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Nivel</th>
+                    <th scope="col">Qué controla</th>
+                    <th scope="col">Cuándo aplica</th>
+                    <th scope="col">Riesgo típico</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Workspace · Spark settings</th>
+                    <td>Runtime default, pool default, high concurrency, configuración de items.</td>
+                    <td>Todo item que no tenga un environment propio.</td>
+                    <td>Cambiar el default y romper notebooks que nadie revisó.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Environment</th>
+                    <td>Runtime, librerías, pool y recursos de driver/executor.</td>
+                    <td>Cuando el notebook o SJD se adjunta al environment.</td>
+                    <td>Publish falla por librerías incompatibles; el runtime no cambia hasta publicar.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">%%configure</th>
+                    <td>Configuración de sesión: driver, executor, lakehouse, pool, environment, timeout.</td>
+                    <td>Al inicio de la sesión; debe reiniciarse para aplicar.</td>
+                    <td>Si no está en la primera celda del pipeline, el run falla; se ignora en <code>notebookutils.notebook.run</code>.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">spark.conf.set</th>
+                    <td>Propiedades de la aplicación en ejecución.</td>
+                    <td>Después de crear la sesión.</td>
+                    <td>No cambia memoria ni cores del executor; no sustituye al environment.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p>
+              La regla práctica: <strong>runtime, librerías y pool van en el environment;
+              parámetros de negocio van en la parameter cell; y <code>%%configure</code> se
+              usa solo cuando de verdad necesitas una sesión distinta</strong>. Si cada
+              notebook trae su propia configuración, el environment deja de ser un contrato y
+              se convierte en decoración.
+            </p>
+
+            <h3>Cómputo: vCores, nodos, pools y autoscale</h3>
+            <p>
+              La capacidad se mide en <strong>Capacity Units (CU)</strong>. En Spark,
+              <strong>1 CU equivale a 2 Spark vCores</strong>. Un F64 tiene 64 CU, es decir
+              128 vCores, y con el multiplicador de burst de 3× puede llegar a 384. Ese
+              número es el techo de tu pool, no lo que vas a usar siempre.
+            </p>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Tipo de pool</th>
+                    <th scope="col">Qué ofrece</th>
+                    <th scope="col">Arranque típico</th>
+                    <th scope="col">Cuándo usarlo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Starter pool</th>
+                    <td>Solo nodos Medium, gestionado por Microsoft, pensado para empezar rápido.</td>
+                    <td>5–10 s sin librerías; 2–5 min si la región está saturada o hay red privada.</td>
+                    <td>Desarrollo, demos y cargas pequeñas. No garantiza capacidad precalentada.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Starter + librerías</th>
+                    <td>Personalización de la sesión con el environment.</td>
+                    <td>+30 s a 5 min en Quick; +1 a 3 min en Full.</td>
+                    <td>Cuando necesitas dependencias, acepta el costo de arranque o usa custom live pool.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Custom pool</th>
+                    <td>Eliges tamaño de nodo, mínimo/máximo y autoscale.</td>
+                    <td>Aproximadamente 3 min.</td>
+                    <td>Cargas con forma conocida, control de costo y nodos Large o mayores.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Custom live pool</th>
+                    <td>Clústeres dedicados precalentados en una ventana que defines (Preview).</td>
+                    <td>Aproximadamente 5 s dentro de la ventana activa.</td>
+                    <td>SJD programados o latencia sensible; verifica disponibilidad y límites antes de depender de ello.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p>
+              Los tamaños de nodo van de Small (4 vCores, 32 GB) a XX-Large (64 vCores,
+              512 GB). En trial, X-Large y XX-Large no están disponibles. El pool reparte un
+              nodo para el driver y el resto para ejecutores; la relación nodo-ejecutor es
+              1:1, salvo en single node, donde driver y ejecutor comparten y se reparten los
+              recursos. Con autoscale fijas mínimo y máximo; con dynamic allocation, Spark
+              pide y libera ejecutores según la carga.
+            </p>
+
+            <div class="callout callout--warn">
+              <div class="callout__icon" aria-hidden="true">!</div>
+              <div>
+                <p class="callout__title">El pool no se factura por existir; la sesión sí</p>
+                <p>
+                  Crear un pool es gratis. Se factura el tiempo en que la sesión está activa.
+                  La sesión expira por defecto a los 20 minutos de inactividad y el pool se
+                  desaloja 2 minutos después. Un notebook olvidado abierto toda la tarde no
+                  es “gratis”: mantiene cómputo reservado. Apaga sesiones y no dejes
+                  notebooks interactivos corriendo sin motivo.
+                </p>
+              </div>
+            </div>
+
+            <h3>Notebooks: parameter cell y lo que el pipeline realmente pasa</h3>
+            <p>
+              Un notebook se integra con un pipeline mediante una <strong>parameter
+              cell</strong>: una celda marcada como parámetros con valores por defecto. El
+              pipeline busca esa celda y añade otra debajo con los valores de ejecución. Si
+              no existe, no hay parámetros que pasar y el notebook usa lo que esté escrito en
+              el código.
+            </p>
+
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">Parameter cell · tipos simples</span>
+              </div>
+              <pre><code><span class="tok-com"># Marca esta celda como "parameter cell" en el notebook.
+# El pipeline sustituye estos valores en tiempo de ejecución.</span>
+run_date = "2026-12-09"      <span class="tok-com"># string ISO</span>
+layer = "silver"             <span class="tok-com"># string</span>
+batch_size = 500000          <span class="tok-com"># int</span>
+dry_run = False              <span class="tok-com"># bool</span></code></pre>
+            </div>
+
+            <p>
+              Los parámetros soportan <code>int</code>, <code>float</code>, <code>bool</code>
+              y <code>string</code>. Para listas o diccionarios, serializa a JSON y
+              deserializa dentro. Los nombres deben empezar por letra ASCII o guion bajo y
+              usar solo letras, dígitos y guiones bajos. Un nombre con guion o con tilde
+              puede funcionar en un método y fallar en otro.
+            </p>
+
+            <div class="callout callout--exam">
+              <div class="callout__icon" aria-hidden="true">DP</div>
+              <div>
+                <p class="callout__title">DP-700 · Transform → PySpark</p>
+                <p>
+                  El examen pregunta cómo parametrizar un notebook y cómo pasarlo a un
+                  pipeline. La respuesta correcta no es “crear variables”: es marcar la
+                  parameter cell, usar tipos simples y mapear los mismos nombres en la
+                  actividad Notebook. Si el examen menciona <code>%%configure</code>,
+                  recuerda que su configuración de sesión también puede parametrizarse, pero
+                  los runs programados no soportan esa parametrización.
+                </p>
+              </div>
+            </div>
+
+            <h3>Identidad: quién ejecuta tu notebook cuando no estás</h3>
+            <p>
+              Este es el detalle que más incidentes causa y menos se documenta en los
+              tutoriales. La identidad cambia según cómo se ejecuta el notebook:
+            </p>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Disparador</th>
+                    <th scope="col">Identidad</th>
+                    <th scope="col">Implicación</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Run interactivo</th>
+                    <td>Tu usuario.</td>
+                    <td>Ves tus permisos; un fallo de acceso puede no reproducirse en producción.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Notebook activity en pipeline</th>
+                    <td>Última persona que modificó el pipeline.</td>
+                    <td>No es el owner del pipeline ni el owner del notebook. Si esa persona pierde acceso, el pipeline falla.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Schedule del notebook o pipeline</th>
+                    <td>Quien creó o actualizó el schedule.</td>
+                    <td>Cambiar el schedule puede cambiar la identidad sin que nadie lo note.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Job Scheduler API / service principal</th>
+                    <td>La identidad que autentica la llamada.</td>
+                    <td>Útil para automatización; algunos endpoints SQL no soportan service principals.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p>
+              La consecuencia de diseño: no dependas de permisos personales. Documenta la
+              identidad de ejecución, prueba el pipeline con la cuenta que va a correrlo y,
+              si el workspace lo permite, usa Workspace Identity. En trial puede que no
+              tengas todas las piezas; entonces diseña el control y documenta el plan.
+            </p>
+
+            <h3>NotebookUtils: lo que no deberías reescribir</h3>
+            <p>
+              <code>notebookutils</code> es el paquete integrado para tareas comunes. No es
+              una librería opcional: viene en el runtime y evita que cada equipo reinvente
+              montajes, secretos y orquestación.
+            </p>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Módulo</th>
+                    <th scope="col">Para qué</th>
+                    <th scope="col">Detalle que importa</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row"><code>notebookutils.fs</code></th>
+                    <td>Listar, copiar, mover y borrar archivos en OneLake y ADLS.</td>
+                    <td>Útil para landing y validaciones; no sustituye un contrato de tabla.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><code>notebookutils.notebook.run</code></th>
+                    <td>Ejecutar otro notebook y recibir su exit value.</td>
+                    <td>Timeout por defecto 90 s; el hijo debe compartir lakehouse o heredarlo; <code>%%configure</code> se ignora.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><code>notebookutils.notebook.runMultiple</code></th>
+                    <td>Ejecutar varios notebooks con DAG y dependencias.</td>
+                    <td>Comparten la sesión y el cómputo; timeout total 12 h por defecto; concurrencia por defecto 3× cores.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><code>notebookutils.notebook.exit</code></th>
+                    <td>Devolver un string al pipeline o al padre.</td>
+                    <td>No lo pongas dentro de <code>try-catch</code>; el exit no surte efecto.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><code>notebookutils.credentials</code></th>
+                    <td>Obtener tokens y secretos de Key Vault.</td>
+                    <td>Mejor que hardcodear; el secreto no debe quedar en la parameter cell.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><code>notebookutils.variableLibrary</code></th>
+                    <td>Leer variables por entorno desde una variable library.</td>
+                    <td>Encaja con CI/CD; llega en el Día 19, pero el patrón se decide hoy.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p>
+              Un detalle operativo: <code>notebookutils</code> no aplica a Spark job
+              definitions. Si tu lógica depende de <code>notebookutils.notebook.run</code> o
+              de <code>exit</code>, no la muevas a un SJD sin reescribir la orquestación. Otra
+              trampa: el exit value siempre es string; si necesitas un número, conviértelo en
+              el padre.
+            </p>
+
+            <h3>Environments y librerías: Full, Quick y el mito del %pip</h3>
+            <p>
+              Un environment es un item versionable que define runtime, librerías, pool y
+              recursos. Las librerías pueden venir de repositorios públicos (PyPI, Conda,
+              Maven), privados, Azure Artifact Feed, JFrog o archivos propios. Lo que decide
+              si el pipeline las verá no es el notebook: es el modo de publicación.
+            </p>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Modo</th>
+                    <th scope="col">Cómo funciona</th>
+                    <th scope="col">Tiempo</th>
+                    <th scope="col">Cuándo usarlo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Full</th>
+                    <td>Resuelve dependencias, valida compatibilidad y crea un snapshot estable al publicar.</td>
+                    <td>Publish 3–6 min; arranque +1–3 min.</td>
+                    <td>Producción, pipelines, SJD y equipos que necesitan el mismo snapshot.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Quick</th>
+                    <td>No resuelve en publish; instala al iniciar la sesión del notebook.</td>
+                    <td>Publish ~5 s; instalación 30 s–5 min.</td>
+                    <td>Iteración y experimentos. No soportado en SJD.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Full + custom live pool</th>
+                    <td>El snapshot ya está en el clúster precalentado.</td>
+                    <td>Arranque ~5 s dentro de la ventana.</td>
+                    <td>Latencia sensible con reproducibilidad; Preview.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="callout callout--warn">
+              <div class="callout__icon" aria-hidden="true">!</div>
+              <div>
+                <p class="callout__title">%pip no es un environment</p>
+                <p>
+                  <code>%pip</code> y <code>%conda</code> instalan en la sesión actual. No se
+                  publican, no se versionan y no viajan al pipeline. Además, el conjunto de
+                  magic commands soportado en pipeline es limitado
+                  (<code>%%pyspark</code>, <code>%%spark</code>, <code>%%csharp</code>,
+                  <code>%%sql</code>, <code>%%configure</code>). Si una dependencia es
+                  necesaria para el run nocturno, va en el environment en modo Full.
+                </p>
+              </div>
+            </div>
+
+            <h3>Tablas y schemas: el lakehouse no es una carpeta plana</h3>
+            <p>
+              Un lakehouse separa <strong>Tables</strong> (tablas Delta gestionadas) de
+              <strong>Files</strong> (archivos crudos). En un lakehouse con schemas, las
+              tablas se agrupan por esquema y existe <code>dbo</code> por defecto. Sin schema
+              en el nombre, la tabla cae en <code>dbo</code>; si escribes
+              <code>bronze.sales_raw</code>, Fabric crea o usa el schema <code>bronze</code>.
+            </p>
+            <p>
+              Para leer o escribir con nombres completos puedes usar el namespace de cuatro
+              partes: <code>workspace.lakehouse.schema.table</code>. El SQL analytics endpoint
+              del lakehouse expone solo tablas Delta y es de solo lectura; sirve para
+              explorar y para Power BI, no para escribir. Si mueves o renombras una tabla,
+              actualiza todo lo que la referencia: notebooks, dataflows, queries y modelos.
+            </p>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Decisión</th>
+                    <th scope="col">Opción</th>
+                    <th scope="col">Qué implica</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Nombre de tabla</th>
+                    <td><code>schema.table</code> vs <code>table</code></td>
+                    <td>Con schema explícito evitas que todo caiga en <code>dbo</code> y facilitas permisos por dominio.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Formato</th>
+                    <td>Delta vs Parquet/CSV</td>
+                    <td>Solo Delta aparece en el SQL analytics endpoint y soporta MERGE, time travel y transacciones.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Partición</th>
+                    <td>Por fecha vs sin partición</td>
+                    <td>Particionar acelera filtros y reemplazos, pero crea muchos archivos pequeños si el grano es fino.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Propietario</th>
+                    <td>Un escritor vs varios</td>
+                    <td>Un notebook, un dataflow y un job no deben escribir la misma tabla sin coordinación.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>High concurrency y Spark job definitions</h3>
+            <p>
+              <strong>High concurrency mode</strong> reutiliza una sesión entre notebooks para
+              reducir arranques. Está habilitado por defecto en los workspaces, pero compartir
+              sesión exige el mismo usuario, el mismo default lakehouse, la misma
+              configuración de Spark y las mismas librerías. En una sesión interactiva puedes
+              adjuntar hasta cinco notebooks. Ojo: en una sesión de alta concurrencia, las
+              rutas relativas de lectura/escritura no funcionan; usa rutas absolutas o el
+              namespace completo.
+            </p>
+            <p>
+              Un <strong>Spark job definition (SJD)</strong> es otro item: sube un binario
+              (por ejemplo un JAR), define argumentos, requiere un lakehouse por defecto y
+              ejecuta un job batch o streaming. Es la opción cuando el código ya está
+              compilado, cuando el equipo viene de Scala/Java o cuando quieres un artefacto
+              de despliegue separado del notebook. No tiene <code>notebookutils</code> y sus
+              librerías van en Full, no en Quick.
+            </p>
+
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">Notebook, SJD, pipeline o dataflow</p>
+                <p>
+                  <strong>Notebook</strong> para desarrollar y transformar con PySpark;
+                  <strong>SJD</strong> para un binario compilado y un contrato de producción;
+                  <strong>pipeline</strong> para ordenar, parametrizar y manejar fallos;
+                  <strong>dataflow</strong> para landing y limpieza declarativa. Ninguno
+                  reemplaza a los otros: se combinan.
+                </p>
+              </div>
+            </div>
+
+            <h3>Qué pasa si…</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Escenario</th>
+                    <th scope="col">Qué ocurre</th>
+                    <th scope="col">Qué haces</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Falta una librería en el pipeline</th>
+                    <td>El notebook falla en la primera celda que la importa; interactivo funcionaba porque la sesión la tenía.</td>
+                    <td>Mueve la dependencia al environment en Full, publica y prueba desde una sesión nueva.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">El notebook no tiene parameter cell</th>
+                    <td>El pipeline no pasa nada; se usan los valores por defecto.</td>
+                    <td>Marca la parameter cell, mapea nombres exactos y valida el valor recibido en el output.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Cambias el runtime del workspace</th>
+                    <td>Aplica desde la siguiente sesión; los JAR y librerías pueden fallar.</td>
+                    <td>Prueba en un environment, revisa Scala/Java/Python y migra con un plan, no en viernes.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">El default lakehouse es el equivocado</th>
+                    <td>Las rutas relativas leen o escriben en otro lakehouse.</td>
+                    <td>Fija el lakehouse en el notebook o en <code>%%configure</code>; valida el nombre en la sesión.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">La sesión lleva horas abierta</th>
+                    <td>Consume capacidad aunque no estés mirando.</td>
+                    <td>Detén la sesión; ajusta timeout; no uses notebooks interactivos como scheduler.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Dos notebooks quieren compartir sesión</th>
+                    <td>Si cambia lakehouse, configuración o librerías, no comparten.</td>
+                    <td>Alinea el contrato o acepta sesiones separadas; no fuerces high concurrency sin medir.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">El pipeline se ejecuta con otra identidad</th>
+                    <td>Puede fallar por permisos aunque tú tengas acceso.</td>
+                    <td>Documenta la identidad, prueba con ella y usa Workspace Identity cuando esté disponible.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Un SJD necesita notebookutils</th>
+                    <td>No está disponible; la orquestación cambia.</td>
+                    <td>Mueve la orquestación al pipeline o reescribe la lógica sin notebookutils.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- 04 -->
+          <section class="section" id="ejemplos">
+            <div class="section-head">
+              <span class="section-index">04</span>
+              <h2>Tres ejemplos de dificultad creciente</h2>
+            </div>
+
+            <h3>Ejemplo 1 · Bronze parametrizado con schema explícito</h3>
+            <p>
+              Tienes un CSV de ventas en <code>Files/landing/sales/</code> y quieres una
+              tabla Delta en <code>bronze.sales_raw</code>. El notebook debe recibir la
+              fecha, escribir en el schema correcto y no depender de una ruta relativa
+              ambigua.
+            </p>
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">nb_01_ingest_bronze · parameter cell + escritura</span>
+              </div>
+              <pre><code><span class="tok-com"># Parameter cell</span>
+run_date = "2026-12-09"
+source_path = "Files/landing/sales/"
+target_table = "bronze.sales_raw"</code></pre>
+            </div>
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">nb_01_ingest_bronze · PySpark</span>
+              </div>
+              <pre><code><span class="tok-key">from</span> pyspark.sql <span class="tok-key">import</span> functions <span class="tok-key">as</span> F
+
+<span class="tok-com"># El lakehouse por defecto está montado; usamos ruta absoluta de OneLake
+# para no depender del working directory de la sesión.</span>
+base = <span class="tok-str">"abfss://fabric-de-dev@onelake.dfs.fabric.microsoft.com/lh_retailops/Files/landing/sales/"</span>
+df = (
+    spark.read.option(<span class="tok-str">"header"</span>, <span class="tok-key">True</span>)
+        .option(<span class="tok-str">"inferSchema"</span>, <span class="tok-key">False</span>)
+        .csv(base + <span class="tok-str">f"dt={run_date}/"</span>)
+)
+
+<span class="tok-com"># Tipos explícitos: no dejes que inferSchema decida por ti.</span>
+df = (
+    df.withColumn(<span class="tok-str">"sale_id"</span>, F.col(<span class="tok-str">"sale_id"</span>).cast(<span class="tok-str">"string"</span>))
+      .withColumn(<span class="tok-str">"store_id"</span>, F.col(<span class="tok-str">"store_id"</span>).cast(<span class="tok-str">"string"</span>))
+      .withColumn(<span class="tok-str">"sale_ts"</span>, F.to_timestamp(<span class="tok-str">"sale_ts"</span>))
+      .withColumn(<span class="tok-str">"amount"</span>, F.col(<span class="tok-str">"amount"</span>).cast(<span class="tok-str">"decimal(18,2)"</span>))
+      .withColumn(<span class="tok-str">"ingested_at"</span>, F.current_timestamp())
+      .withColumn(<span class="tok-str">"source_file"</span>, F.input_file_name())
+      .withColumn(<span class="tok-str">"dt"</span>, F.lit(run_date))
+)
+
+<span class="tok-com"># Un solo dueño por tabla. Con overwrite dinámico, solo se reemplazan
+# las particiones presentes en el DataFrame; el rerun del día no duplica.</span>
+spark.conf.set(<span class="tok-str">"spark.sql.sources.partitionOverwriteMode"</span>, <span class="tok-str">"dynamic"</span>)
+df.write.mode(<span class="tok-str">"overwrite"</span>).format(<span class="tok-str">"delta"</span>) \
+  .partitionBy(<span class="tok-str">"dt"</span>) \
+  .saveAsTable(target_table)
+
+<span class="tok-key">print</span>(<span class="tok-str">f"wrote {df.count()} rows to {target_table} for {run_date}"</span>)</code></pre>
+            </div>
+            <p>
+              <strong>Qué puede salir mal:</strong> el overwrite dinámico reemplaza solo las
+              particiones que aparecen en el DataFrame; si la tabla no está particionada por
+              <code>dt</code>, reescribe todo o falla según el modo. Un <code>count()</code>
+              extra dispara un job adicional: úsalo para evidencia consciente, no por
+              costumbre.
+            </p>
+
+            <h3>Ejemplo 2 · Silver con MERGE y parámetro de ventana</h3>
+            <p>
+              El notebook recibe una fecha y un identificador de batch, lee bronze, deduplica
+              por <code>sale_id</code>, aplica reglas de calidad y mergea en
+              <code>silver.sales</code>. Debe poder ejecutarse dos veces con el mismo batch
+              sin duplicar y devolver un exit value con los conteos.
+            </p>
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">nb_02_silver · parameter cell</span>
+              </div>
+              <pre><code>run_date = "2026-12-09"
+batch_id = "2026-12-09T03Z"
+source_table = "bronze.sales_raw"
+target_table = "silver.sales"</code></pre>
+            </div>
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">nb_02_silver · MERGE idempotente</span>
+              </div>
+              <pre><code><span class="tok-key">import</span> json
+<span class="tok-key">from</span> delta.tables <span class="tok-key">import</span> DeltaTable
+<span class="tok-key">from</span> pyspark.sql <span class="tok-key">import</span> Window, functions <span class="tok-key">as</span> F
+
+src = (
+    spark.table(source_table)
+         .where(F.col(<span class="tok-str">"dt"</span>) == run_date)
+         .where(F.col(<span class="tok-str">"sale_id"</span>).isNotNull())
+         .where(F.col(<span class="tok-str">"amount"</span>) &gt;= 0)
+         .withColumn(<span class="tok-str">"row_rank"</span>, F.row_number().over(
+             Window.partitionBy(<span class="tok-str">"sale_id"</span>).orderBy(F.col(<span class="tok-str">"ingested_at"</span>).desc())
+         ))
+         .where(F.col(<span class="tok-str">"row_rank"</span>) == 1)
+         .drop(<span class="tok-str">"row_rank"</span>)
+         .withColumn(<span class="tok-str">"batch_id"</span>, F.lit(batch_id))
+)
+
+<span class="tok-key">if</span> <span class="tok-key">not</span> spark.catalog.tableExists(target_table):
+    src.write.format(<span class="tok-str">"delta"</span>).saveAsTable(target_table)
+<span class="tok-key">else</span>:
+    (DeltaTable.forName(spark, target_table).alias(<span class="tok-str">"t"</span>)
+        .merge(src.alias(<span class="tok-str">"s"</span>), <span class="tok-str">"t.sale_id = s.sale_id"</span>)
+        .whenMatchedUpdateAll()
+        .whenNotMatchedInsertAll()
+        .execute())
+
+rows = spark.table(target_table).where(F.col(<span class="tok-str">"dt"</span>) == run_date).count()
+notebookutils.notebook.exit(json.dumps({
+    <span class="tok-str">"batch_id"</span>: batch_id,
+    <span class="tok-str">"run_date"</span>: run_date,
+    <span class="tok-str">"rows_silver"</span>: rows,
+    <span class="tok-str">"status"</span>: <span class="tok-str">"ok"</span>
+}))</code></pre>
+            </div>
+            <p>
+              <strong>Qué puede salir mal:</strong> el <code>exit</code> debe ir en su propia
+              celda y fuera de un <code>try-catch</code>; si el merge falla y capturas la
+              excepción, el pipeline puede seguir creyendo que todo está bien. Y si el
+              notebook se llama desde otro notebook con <code>run</code>, el exit se
+              devuelve al padre, pero el padre debe convertirlo si espera un número.
+            </p>
+
+            <h3>Ejemplo 3 · Environment, pipeline y elección de cómputo</h3>
+            <p>
+              El equipo tiene tres cargas: una landing de 2 GB, una transformación silver de
+              40 millones de filas y un job de reconciliación que debe arrancar en segundos a
+              las 6 a.m. Quieres un environment reproducible y una decisión de cómputo
+              distinta para cada carga.
+            </p>
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">Contrato de ejecución · tres cargas</span>
+              </div>
+              <pre><code>landing_2gb:
+  item:        nb_01_ingest_bronze
+  pool:        starter
+  runtime:     2.0
+  libraries:   full (solo pyarrow, requests)
+  schedule:    cada hora
+  evidencia:   filas, duración, archivos leídos
+
+silver_40m:
+  item:        nb_02_silver
+  pool:        custom Medium, min 2 / max 8, autoscale on
+  runtime:     2.0
+  libraries:   full (wheel propio + rapidfuzz)
+  schedule:    diario 03:00
+  evidencia:   filas leídas, mergeadas, duración, vCores pico
+
+reconciliation_6am:
+  item:        nb_03_reconcile
+  pool:        custom live pool (preview) o starter si no hay latencia estricta
+  runtime:     2.0
+  libraries:   full
+  schedule:    06:00
+  evidencia:   tiempo de arranque, diferencias, exit code</code></pre>
+            </div>
+            <p>
+              <strong>Qué puede salir mal:</strong> si el pool custom no existe o no tienes
+              permisos de Admin, el pipeline falla al arrancar. Si el environment está en
+              Quick, el SJD no lo soporta y el job no ve la librería. Si el custom live pool
+              está en Preview y tu región no lo tiene, el plan B debe ser starter y una
+              ventana más amplia. La decisión se escribe antes del incidente.
+            </p>
+
+            <div class="callout callout--staff">
+              <div class="callout__icon" aria-hidden="true">★</div>
+              <div>
+                <p class="callout__title">Los tres ejemplos comparten una regla</p>
+                <p>
+                  El notebook no se elige por lo que sabes escribir, sino por lo que puedes
+                  <strong>reproducir, medir y operar</strong>: qué environment lo ejecuta, qué
+                  pool lo sostiene, qué lakehouse lo contexto y qué identidad lo autoriza. Si
+                  no puedes responder esas cuatro, todavía no es un pipeline.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <!-- 05 -->
+          <section class="section" id="review">
+            <div class="section-head">
+              <span class="section-index">05</span>
+              <h2>Code review: el mismo notebook, dos niveles</h2>
+            </div>
+
+            <p>
+              Mira estas dos versiones como reviewer. No evalúas si el output se ve bonito.
+              Evalúas si el notebook se puede ejecutar mañana, desde un pipeline, con otra
+              identidad y sin tu laptop.
+            </p>
+
+            <div class="compare">
+              <div class="compare__col compare__col--bad">
+                <p class="compare__head">Junior</p>
+                <ul>
+                  <li><code>%pip install</code> en una celda al inicio; nadie sabe si sigue ahí.</li>
+                  <li>Sin parameter cell: fechas y rutas hardcodeadas.</li>
+                  <li>Rutas relativas sin default lakehouse fijado.</li>
+                  <li>Runtime del workspace sin documentar; nadie sabe si es 1.3 o 2.0.</li>
+                  <li>Escribe con <code>overwrite</code> completo cada noche.</li>
+                  <li>No devuelve conteos ni estado; el pipeline solo ve verde o rojo.</li>
+                  <li>Prueba con su usuario y asume que producción tiene los mismos permisos.</li>
+                </ul>
+              </div>
+              <div class="compare__col compare__col--good">
+                <p class="compare__head">Profesional</p>
+                <ul>
+                  <li>Environment con runtime 2.0 y librerías en Full, publicado y versionado.</li>
+                  <li>Parameter cell con nombres ASCII y defaults seguros.</li>
+                  <li>Lakehouse por defecto fijado y validado en la sesión.</li>
+                  <li>Escritura por partición o MERGE por clave; rerun idempotente.</li>
+                  <li>Exit value con conteos, batch y estado.</li>
+                  <li>Identidad de ejecución documentada y probada.</li>
+                  <li>Duración, filas y arranque medidos; plan B de pool escrito.</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">Contrato del notebook · pseudocódigo</span>
+              </div>
+              <pre><code>notebook nb_02_silver(
+  environment = env_retailops_v1,   <span class="tok-com"># runtime 2.0, libs full</span>
+  pool = custom_medium_2_8,        <span class="tok-com"># autoscale</span>
+  default_lakehouse = lh_retailops,
+  parameters = { run_date, batch_id },
+  key = sale_id,
+  write = merge,
+  identity = pipeline_identity
+):
+  validate parameters (not null, ISO date, batch format)
+  read bronze.sales_raw where dt = run_date
+  dedup by sale_id, latest ingested_at
+  quality gate: null key = 0, amount &gt;= 0
+  merge into silver.sales
+  exit json { rows_read, rows_merged, duration_s, status }</code></pre>
+            </div>
+
+            <h3>Análisis</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Dimensión</th>
+                    <th scope="col">Junior</th>
+                    <th scope="col">Profesional</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Reproducibilidad</th>
+                    <td>Depende de la sesión y de la laptop.</td>
+                    <td>Environment versionado y probado desde sesión nueva.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Parametrización</th>
+                    <td>Valores hardcodeados; el pipeline no controla nada.</td>
+                    <td>Parameter cell + validación + defaults seguros.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Corrección</th>
+                    <td>Overwrite total o append sin clave.</td>
+                    <td>MERGE o replace de partición; rerun idempotente.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Operación</th>
+                    <td>Verde sin evidencia; sin identidad documentada.</td>
+                    <td>Exit value, duración, conteos y dueño del run.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Costo</th>
+                    <td>Pool sobredimensionado o sesión olvidada.</td>
+                    <td>Pool dimensionado, autoscale y timeout controlado.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Evolución</th>
+                    <td>Cambiar runtime rompe todo y nadie sabe por qué.</td>
+                    <td>Migración probada, JARs revisados y plan de rollback.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p>
+              <strong>Puntuación:</strong> Junior 2/10. Profesional 8,5/10. No le doy 10
+              porque todavía no hay tests automatizados de transformación, un benchmark formal
+              de costo por corrida ni observabilidad con alertas (llega en el Día 20). Un 10
+              no es más código: es el sistema completo, medido y operable.
+            </p>
+
+            <div class="callout callout--exam">
+              <div class="callout__icon" aria-hidden="true">DP</div>
+              <div>
+                <p class="callout__title">Así lo pregunta DP-700</p>
+                <p>
+                  “Un notebook funciona en el editor pero falla en el pipeline con
+                  <code>ModuleNotFoundError</code>. ¿Cuál es la causa más probable y cómo lo
+                  corriges?” Respuesta: la librería se instaló en la sesión, no en el
+                  environment; se mueve a Full, se publica y se valida desde una sesión nueva.
+                  Si además la fecha no cambia, falta la parameter cell o el nombre no
+                  coincide. La clave es separar dependencia, parámetro e identidad.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <!-- 06 -->
+          <section class="section" id="demo">
+            <div class="section-head">
+              <span class="section-index">06</span>
+              <h2>Demo guiada: construir <code>nb_02_silver</code> con entorno reproducible</h2>
+            </div>
+
+            <p>
+              Vas a construir el notebook de silver de RetailOps con parámetros, schema
+              explícito, MERGE y evidencia. Después lo ejecutarás desde un pipeline con una
+              fecha distinta a la del editor y romperás el contrato a propósito para ver qué
+              falla y dónde se diagnostica.
+            </p>
+
+            <div class="callout callout--warn">
+              <div class="callout__icon" aria-hidden="true">!</div>
+              <div>
+                <p class="callout__title">Antes de empezar</p>
+                <p>
+                  Workspace <code>fabric-de-dev</code> con capacity Trial o F, lakehouse
+                  <code>lh_retailops</code> con schema <code>bronze</code> y
+                  <code>silver</code>, y la tabla <code>bronze.sales_raw</code> de la demo.
+                  Runtime 2.0 es el default en workspaces nuevos; si tu workspace está en 1.3,
+                  no lo cambies a mitad de la demo: crea un environment y valida allí. En
+                  trial no hay X-Large ni XX-Large y los custom pools requieren Admin.
+                </p>
+              </div>
+            </div>
+
+            <h3>Paso 0 · Prepara el environment y predice</h3>
+            <ol class="rail">
+              <li>
+                <span class="rail__dot">1</span>
+                <span class="rail__title">Nuevo item → Environment</span>
+                <span class="rail__body">Nombre: <code>env_retailops_v1</code>. Selecciona Runtime 2.0 (Spark 4.1, Delta 4.2). Guarda y publica: el cambio de runtime no aplica hasta publicar.</span>
+              </li>
+              <li>
+                <span class="rail__dot">2</span>
+                <span class="rail__title">Añade una librería pequeña en Full</span>
+                <span class="rail__body">Por ejemplo <code>rapidfuzz</code> desde PyPI. Elige Full, no Quick: quieres que el pipeline y un SJD vean la dependencia. Publica y espera el build.</span>
+              </li>
+              <li>
+                <span class="rail__dot">3</span>
+                <span class="rail__title">Asocia el lakehouse</span>
+                <span class="rail__body">En el notebook, fija <code>lh_retailops</code> como default lakehouse. Si cambias el pin después, reinicia la sesión.</span>
+              </li>
+              <li>
+                <span class="rail__dot">4</span>
+                <span class="rail__title">Predice el arranque</span>
+                <span class="rail__body">Starter pool sin librerías: 5–10 s. Con Full: +1–3 min. Un custom Medium: ~3 min. Escribe tu predicción antes de mirar el reloj.</span>
+              </li>
+            </ol>
+
+            <div class="callout callout--staff">
+              <div class="callout__icon" aria-hidden="true">★</div>
+              <div>
+                <p class="callout__title">Predice antes de publicar</p>
+                <p>
+                  Si el environment está en Quick y el notebook se ejecuta desde un SJD,
+                  ¿qué crees que pasa? Escríbelo. La respuesta correcta no es “funciona más
+                  lento”: Quick no está soportado en SJD, así que el job no ve la librería.
+                  Esa diferencia entre modos es la que separa una demo de un pipeline.
+                </p>
+              </div>
+            </div>
+
+            <h3>Paso 1 · Crea el notebook y la parameter cell</h3>
+            <p>
+              Crea <code>nb_02_silver</code>, selecciona PySpark como lenguaje y añade una
+              celda con los parámetros. Usa el menú de la celda para marcarla como
+              <strong>parameter cell</strong>. Sin ese paso, el pipeline no la reconoce.
+            </p>
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">Parameter cell · nombres que el pipeline mapea</span>
+              </div>
+              <pre><code>run_date = "2026-12-09"
+batch_id = "manual-001"
+source_table = "bronze.sales_raw"
+target_table = "silver.sales"</code></pre>
+            </div>
+            <p>
+              Añade una validación temprana: si <code>run_date</code> no es una fecha ISO o
+              <code>batch_id</code> está vacío, falla antes de leer datos. Un notebook que
+              valida parámetros ahorra media hora de diagnóstico a las 3 a.m.
+            </p>
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">Validación de parámetros</span>
+              </div>
+              <pre><code><span class="tok-key">from</span> datetime <span class="tok-key">import</span> datetime
+
+<span class="tok-key">try</span>:
+    datetime.strptime(run_date, <span class="tok-str">"%Y-%m-%d"</span>)
+<span class="tok-key">except</span> ValueError <span class="tok-key">as</span> exc:
+    <span class="tok-key">raise</span> ValueError(<span class="tok-str">f"run_date inválida: {run_date}"</span>) <span class="tok-key">from</span> exc
+
+<span class="tok-key">if</span> <span class="tok-key">not</span> batch_id.strip():
+    <span class="tok-key">raise</span> ValueError(<span class="tok-str">"batch_id vacío: el pipeline no está pasando parámetros"</span>)
+
+<span class="tok-key">print</span>(<span class="tok-str">f"params ok: run_date={run_date}, batch_id={batch_id}"</span>)</code></pre>
+            </div>
+
+            <h3>Paso 2 · Lee bronze con schema y escribe silver con MERGE</h3>
+            <p>
+              Usa nombres de tabla completos (<code>bronze.sales_raw</code> y
+              <code>silver.sales</code>) para no depender de <code>dbo</code>. Deduplica por
+              <code>sale_id</code> con la fila más reciente y mergea. La primera ejecución
+              crea la tabla; las siguientes actualizan e insertan.
+            </p>
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">nb_02_silver · transformación y merge</span>
+              </div>
+              <pre><code><span class="tok-key">from</span> pyspark.sql <span class="tok-key">import</span> Window, functions <span class="tok-key">as</span> F
+<span class="tok-key">from</span> delta.tables <span class="tok-key">import</span> DeltaTable
+
+src = (
+    spark.table(source_table)
+         .where(F.col(<span class="tok-str">"dt"</span>) == run_date)
+         .where(F.col(<span class="tok-str">"sale_id"</span>).isNotNull())
+         .where(F.col(<span class="tok-str">"amount"</span>) &gt;= 0)
+         .withColumn(<span class="tok-str">"rn"</span>, F.row_number().over(
+             Window.partitionBy(<span class="tok-str">"sale_id"</span>)
+                   .orderBy(F.col(<span class="tok-str">"ingested_at"</span>).desc())
+         ))
+         .where(F.col(<span class="tok-str">"rn"</span>) == 1)
+         .drop(<span class="tok-str">"rn"</span>)
+         .withColumn(<span class="tok-str">"batch_id"</span>, F.lit(batch_id))
+)
+
+rows_in = src.count()
+
+<span class="tok-key">if</span> <span class="tok-key">not</span> spark.catalog.tableExists(target_table):
+    src.write.format(<span class="tok-str">"delta"</span>).saveAsTable(target_table)
+<span class="tok-key">else</span>:
+    (DeltaTable.forName(spark, target_table).alias(<span class="tok-str">"t"</span>)
+        .merge(src.alias(<span class="tok-str">"s"</span>), <span class="tok-str">"t.sale_id = s.sale_id"</span>)
+        .whenMatchedUpdateAll()
+        .whenNotMatchedInsertAll()
+        .execute())
+
+rows_out = spark.table(target_table).where(F.col(<span class="tok-str">"dt"</span>) == run_date).count()
+<span class="tok-key">print</span>(<span class="tok-str">f"read={rows_in}, silver_for_day={rows_out}"</span>)</code></pre>
+            </div>
+
+            <h3>Paso 3 · Devuelve evidencia al pipeline</h3>
+            <p>
+              El pipeline no debería leer la salida visual. Devuelve un JSON con los datos que
+              luego se registran o se validan. Recuerda: el exit value es un string y debe ir
+              fuera de un <code>try-catch</code>.
+            </p>
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">Exit value · celda independiente</span>
+              </div>
+              <pre><code><span class="tok-key">import</span> json
+
+notebookutils.notebook.exit(json.dumps({
+    <span class="tok-str">"batch_id"</span>: batch_id,
+    <span class="tok-str">"run_date"</span>: run_date,
+    <span class="tok-str">"rows_in"</span>: rows_in,
+    <span class="tok-str">"rows_out"</span>: rows_out,
+    <span class="tok-str">"status"</span>: <span class="tok-str">"ok"</span>
+}))</code></pre>
+            </div>
+
+            <h3>Paso 4 · Ejecuta desde el pipeline con otros parámetros</h3>
+            <ol>
+              <li>En <code>pl_ingest_batch</code>, añade una actividad <strong>Notebook</strong> después de bronze.</li>
+              <li>Selecciona <code>nb_02_silver</code> y abre <strong>Base parameters</strong>. Debe autopopular los nombres de la parameter cell.</li>
+              <li>Pasa <code>run_date</code> con una expresión del pipeline, por ejemplo la fecha de ejecución, y un <code>batch_id</code> único.</li>
+              <li>Ejecuta y comprueba que el output del notebook muestra los parámetros recibidos, no los del editor.</li>
+              <li>Repite con el mismo batch: el MERGE no debe duplicar. Cambia la fecha: debe escribir otro día.</li>
+            </ol>
+
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">La evidencia no es el check verde</p>
+                <p>
+                  La evidencia es: parámetros recibidos, filas leídas, filas escritas, total
+                  del día, duración, identidad que ejecutó y si el rerun cambió el estado. Un
+                  notebook en verde que escribió en el lakehouse equivocado sigue siendo un
+                  incidente.
+                </p>
+              </div>
+            </div>
+
+            <h3>Paso 5 · Rompe el contrato a propósito</h3>
+            <ol>
+              <li>Borra la marca de parameter cell y ejecuta desde el pipeline. Observa qué valores recibe: los del código.</li>
+              <li>Despublica la librería del environment o cambia a Quick, y ejecuta desde un SJD si tienes uno. Anota el error exacto.</li>
+              <li>Cambia el default lakehouse a otro lakehouse y ejecuta una ruta relativa. Verifica dónde escribió.</li>
+              <li>Programa una ejecución y revisa qué identidad aparece; compárala con la del run interactivo.</li>
+              <li>Mide el arranque de starter vs custom con el mismo environment y anota la diferencia.</li>
+            </ol>
+
+            <div class="callout callout--staff">
+              <div class="callout__icon" aria-hidden="true">★</div>
+              <div>
+                <p class="callout__title">Lo que acabas de demostrar</p>
+                <p>
+                  El notebook no es el sistema. El sistema es notebook + environment + pool +
+                  lakehouse + identidad. Cuando uno de esos cinco cambia, el resultado cambia.
+                  Y el pipeline no te avisa de que cambió el contrato: solo falla o escribe
+                  donde no debía.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <!-- 07 -->
+          <section class="section" id="senior">
+            <div class="section-head">
+              <span class="section-index">07</span>
+              <h2>Lo que un senior ve</h2>
+            </div>
+
+            <p>
+              El notebook corre. Ahora mira lo que no se ve en la captura: el costo de la
+              sesión, el pool que se queda caliente, el runtime que cambió sin plan, la
+              identidad que nadie probó y la librería que solo existía en una celda.
+            </p>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Decisión</th>
+                    <th scope="col">Ganas</th>
+                    <th scope="col">Pagas</th>
+                    <th scope="col">Cuándo cambias</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Starter pool</th>
+                    <td>Arranque de segundos y cero administración.</td>
+                    <td>Solo Medium; capacidad no garantizada; sin control fino.</td>
+                    <td>Cuando necesitas nodos mayores, latencia estable o aislamiento.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Custom pool con autoscale</th>
+                    <td>Control de tamaño, mínimo y máximo; coste ajustable.</td>
+                    <td>Arranque de ~3 min y administración del pool.</td>
+                    <td>Cuando el arranque domina el SLA o el volumen exige nodos mayores.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Environment Full</th>
+                    <td>Snapshot reproducible y compatible con SJD.</td>
+                    <td>Publish de 3–6 min y arranque de 1–3 min.</td>
+                    <td>Cuando la iteración rápida pesa más que la reproducibilidad.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Environment Quick</th>
+                    <td>Iteración rápida y publish casi instantáneo.</td>
+                    <td>Instalación en cada sesión y no soportado en SJD.</td>
+                    <td>Cuando pasas a producción o necesitas un job programado.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">High concurrency</th>
+                    <td>Más notebooks por sesión y menos arranques.</td>
+                    <td>Exige mismo lakehouse, configuración y librerías; rutas relativas no funcionan.</td>
+                    <td>Cuando los contratos no coinciden o el aislamiento es requisito.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Runtime 2.0</th>
+                    <td>Spark 4.1, Java 21, Python 3.13, Delta 4.2 y native engine.</td>
+                    <td>Migración de JARs, wheels y comportamiento.</td>
+                    <td>Cuando una dependencia crítica no tiene versión compatible; entonces se planifica.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="grid grid--2">
+              <div class="card">
+                <span class="card__kicker">Costo</span>
+                <h3>La sesión es el medidor</h3>
+                <p>
+                  Un F64 son 128 vCores y hasta 384 con burst. Un pool con máximo 8 nodos
+                  Medium puede pedir 64 vCores solo de ejecutores, más driver. Si el notebook
+                  no usa esa capacidad, autoscale la devuelve; si la sesión queda abierta, la
+                  capacidad sigue reservada. Mide vCores pico y duración, no solo “terminó”.
+                </p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Blast radius</span>
+                <h3>Cambiar el runtime es un despliegue</h3>
+                <p>
+                  Un cambio de runtime en el workspace aplica a todos los items que no tengan
+                  environment propio, desde la siguiente sesión. Los JAR compilados para Scala
+                  2.12 o Java 11 pueden dejar de cargar. Trátalo como un cambio de plataforma:
+                  inventario, prueba, ventana y rollback.
+                </p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Operación</span>
+                <h3>La identidad es parte del runbook</h3>
+                <p>
+                  El pipeline corre con la última persona que lo editó. Si esa persona se va,
+                  cambia de rol o pierde acceso al Key Vault, el run de las 3 a.m. falla. La
+                  identidad se documenta y se prueba; no se descubre en el postmortem.
+                </p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Gobierno</span>
+                <h3>El environment también se versiona</h3>
+                <p>
+                  Un environment sin Git ni deployment pipeline es una configuración manual.
+                  Si mañana hay que reconstruir prod, necesitas el runtime, las librerías y el
+                  pool en un artefacto, no en la memoria de alguien. El Día 19 lo automatiza;
+                  hoy se diseña para que sea posible.
+                </p>
+              </div>
+            </div>
+
+            <h3>Cuándo NO usar notebook</h3>
+            <ul>
+              <li><strong>Binario compilado y contrato de producción:</strong> SJD con JAR, argumentos y lakehouse por defecto.</li>
+              <li><strong>Orquestación con dependencias y fallos:</strong> pipeline; el notebook transforma, no orquesta.</li>
+              <li><strong>Limpieza declarativa de conectores:</strong> Dataflow Gen2 si el volumen y el equipo encajan.</li>
+              <li><strong>Marts relacionales y consumo T-SQL:</strong> warehouse; no fuerces Spark para un agregado pequeño.</li>
+              <li><strong>Streaming de baja latencia:</strong> Eventstream/Eventhouse; un notebook batch no es streaming.</li>
+              <li><strong>Cómputo interactivo permanente:</strong> no uses un notebook abierto como si fuera un servicio.</li>
+            </ul>
+
+            <div class="callout callout--staff">
+              <div class="callout__icon" aria-hidden="true">★</div>
+              <div>
+                <p class="callout__title">La pregunta que hace un Staff</p>
+                <p>
+                  “Si mañana el volumen se multiplica por cinco, ¿el pool sigue cabiendo en la
+                  ventana, el environment sigue publicando y el runtime sigue siendo compatible
+                  con nuestras librerías? Si la respuesta es no, ¿cuál es el plan B y cuánto
+                  cuesta ejecutarlo?” Si no puedes responder las tres, el notebook es una
+                  apuesta, no una decisión.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <!-- 08 -->
+          <section class="section" id="dp700">
+            <div class="section-head">
+              <span class="section-index">08</span>
+              <h2>Lente DP-700: PySpark y Spark settings con consecuencias</h2>
+            </div>
+
+            <p>
+              El dominio <strong>Transform</strong> incluye PySpark y configuración de Spark;
+              el dominio <strong>Implement/manage</strong> incluye workspace settings. El
+              examen no pregunta qué botón pulsar: te da un síntoma y espera que relaciones
+              código, environment, cómputo e identidad.
+            </p>
+
+            <div class="grid grid--2">
+              <div class="card">
+                <span class="card__kicker">Pregunta típica</span>
+                <h3>“¿Dónde configuras la librería?”</h3>
+                <p>
+                  En el environment, no en el notebook. Si el examen dice que el pipeline falla
+                  por una dependencia que funciona en interactivo, la respuesta es publicar la
+                  librería en el environment en Full y probar desde una sesión nueva.
+                </p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Pregunta típica</span>
+                <h3>“¿Qué pool eliges?”</h3>
+                <p>
+                  Starter si priorizas arranque y no necesitas nodos mayores; custom si
+                  necesitas tamaño, autoscale y control de costo; custom live pool si el
+                  arranque estable es un requisito y está disponible. Justifica con vCores y
+                  ventana, no con preferencia.
+                </p>
+              </div>
+            </div>
+
+            <div class="callout callout--exam">
+              <div class="callout__icon" aria-hidden="true">DP</div>
+              <div>
+                <p class="callout__title">Mini caso de examen</p>
+                <p>
+                  Un notebook de 40 millones de filas funciona en el editor, pero el pipeline
+                  falla con <code>ModuleNotFoundError</code> y, cuando se corrige, escribe en
+                  el lakehouse equivocado. El equipo quiere subir el pool a XX-Large. ¿Qué
+                  revisas antes de cambiar el cómputo y qué harías primero?
+                </p>
+                <details class="reveal">
+                  <summary>Ver respuesta razonada</summary>
+                  <div class="reveal__body">
+                    <p>
+                      <strong>Primero:</strong> el fallo de librería es de contrato, no de
+                      cómputo. La dependencia debe estar en el environment en Full y publicada;
+                      <code>%pip</code> no viaja al pipeline. <strong>Segundo:</strong> el
+                      lakehouse equivocado es un problema de contexto: fija el default
+                      lakehouse y valida su nombre. <strong>Tercero:</strong> antes de subir a
+                      XX-Large, mide vCores pico, duración y cuello de botella; en trial
+                      XX-Large no está disponible. Un pool más grande no arregla una
+                      dependencia ausente ni un path incorrecto. <strong>Trade-off:</strong>
+                      más cómputo puede reducir duración, pero aumenta costo y no corrige
+                      contratos.
+                    </p>
+                  </div>
+                </details>
+              </div>
+            </div>
+
+            <p>
+              Regla del curso: si una decisión de producción choca con una respuesta de
+              examen, <strong>gana producción</strong> y se explica la diferencia. DP-700
+              valida criterio; no memoria de la interfaz.
+            </p>
+          </section>
+
+          <!-- 09 -->
+          <section class="section" id="lab">
+            <div class="section-head">
+              <span class="section-index">09</span>
+              <h2>Laboratorio: del notebook al contrato</h2>
+            </div>
+
+            <p>
+              Tres misiones con dificultad creciente. No son tickets: son situaciones de
+              RetailOps 360 con decisiones que tendrías que defender. La solución no está
+              aquí; está en la página de solución, y solo deberías abrirla después de
+              intentarlo.
+            </p>
+
+            <div class="grid grid--3">
+              <div class="card">
+                <span class="card__kicker">Misión 01 · Guiada</span>
+                <h3>El notebook que solo funciona en tu pantalla</h3>
+                <p>Construye <code>nb_02_silver</code> parametrizado, con environment Full, schema y MERGE; pruébalo desde el pipeline.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Misión 02 · Independiente</span>
+                <h3>384 vCores y una ventana de 45 minutos</h3>
+                <p>Dimensiona starter vs custom, nodos, autoscale y concurrencia para una carga nocturna con SLA.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Misión 03 · Senior</span>
+                <h3>03:12 y el pipeline que perdió la librería</h3>
+                <p>Reconstruye el incidente, corrige los tres contratos, mide y escribe el runbook.</p>
+              </div>
+            </div>
+
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">Criterio de éxito</p>
+                <p>
+                  No es “el notebook corrió”. Es: los parámetros llegan, el entorno es
+                  reproducible, el lakehouse es el correcto, el rerun no duplica, la identidad
+                  está documentada y puedes explicar el costo de la sesión. Si no puedes
+                  explicarlo, aún no está terminado.
+                </p>
+              </div>
+            </div>
+
+            <div class="hero-actions">
+              <a class="btn btn--primary" href="../exercises/dia-07-ejercicios.html">
+                Abrir las tres misiones
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </a>
+              <a class="btn btn--ghost" href="../solutions/dia-07-solucion.html">Ver solución y rúbrica</a>
+            </div>
+          </section>
+
+          <!-- 10 -->
+          <section class="section" id="errores">
+            <div class="section-head">
+              <span class="section-index">10</span>
+              <h2>Errores frecuentes y anti-patrones</h2>
+            </div>
+
+            <div class="grid grid--2">
+              <div class="card">
+                <span class="card__kicker">Error 01</span>
+                <h3>Instalar con %pip y confiar en el pipeline</h3>
+                <p>La instalación es de sesión. No se publica ni viaja. Si el pipeline la necesita, va en el environment en Full.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Error 02</span>
+                <h3>No marcar la parameter cell</h3>
+                <p>Sin la marca, el pipeline no detecta parámetros. El notebook usa los valores del editor y nadie lo nota hasta que la fecha no cambia.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Error 03</span>
+                <h3>Rutas relativas sin lakehouse fijado</h3>
+                <p>El working directory depende del default lakehouse y de la sesión. Fija el lakehouse y valida el nombre antes de escribir.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Error 04</span>
+                <h3>Cambiar el runtime sin inventario</h3>
+                <p>Spark 4.1, Java 21 y Scala 2.13 pueden romper JARs y wheels. Prueba en environment, no en el workspace de todos.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Error 05</span>
+                <h3>Confundir autoscale con dynamic allocation</h3>
+                <p>Autoscale ajusta nodos del pool; dynamic allocation ajusta ejecutores dentro de la aplicación. No son lo mismo ni se configuran en el mismo sitio.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Error 06</span>
+                <h3>Dejar sesiones interactivas abiertas</h3>
+                <p>La sesión consume capacidad mientras vive. Expira a los 20 minutos por defecto, pero puedes cambiarlo y olvidarlo. Detén lo que no uses.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Error 07</span>
+                <h3>Usar high concurrency sin contratos iguales</h3>
+                <p>Si cambia lakehouse, configuración o librerías, no comparte sesión. Además, las rutas relativas no funcionan en alta concurrencia.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Error 08</span>
+                <h3>Capturar la excepción y salir en verde</h3>
+                <p>Un <code>try-catch</code> que se traga el error y luego llama a <code>exit</code> convierte un fallo en un falso éxito. El pipeline debe fallar.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Error 09</span>
+                <h3>Mover un notebook a SJD sin revisar notebookutils</h3>
+                <p>El SJD no tiene <code>notebookutils</code>. La orquestación y los secretos deben reescribirse o quedarse en el pipeline.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Error 10</span>
+                <h3>Subir el pool antes de medir</h3>
+                <p>Más nodos no arreglan una dependencia ausente, un path incorrecto ni un join mal diseñado. Mide primero, dimensiona después.</p>
+              </div>
+            </div>
+
+            <div class="callout callout--warn">
+              <div class="callout__icon" aria-hidden="true">!</div>
+              <div>
+                <p class="callout__title">El anti-patrón del notebook-entorno</p>
+                <p>
+                  Un notebook con <code>%pip</code>, <code>%%configure</code>, rutas
+                  absolutas, credenciales y configuración de pool dentro del código no es
+                  “autocontenido”: es un entorno escondido que nadie puede reproducir. El
+                  environment es el lugar del contrato; el notebook, el de la lógica.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <!-- 11 -->
+          <section class="section" id="entrevista">
+            <div class="section-head">
+              <span class="section-index">11</span>
+              <h2>Drill de entrevista</h2>
+            </div>
+
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">Pregunta</p>
+                <p>
+                  “Un notebook de PySpark funciona en el editor y falla en el pipeline. El
+                  equipo quiere subir el pool. ¿Cómo diagnosticas, qué corriges y cómo evitas
+                  que vuelva?”
+                </p>
+              </div>
+            </div>
+
+            <p><strong>Respuesta modelo (90 segundos):</strong></p>
+            <ol>
+              <li><strong>Contexto:</strong> separo los cinco contratos: código, environment, pool, lakehouse e identidad. El síntoma “funciona en el editor” apunta a que uno de los cinco no viaja al pipeline.</li>
+              <li><strong>Diagnóstico:</strong> reviso la parameter cell, las librerías del environment en Full, el default lakehouse y la identidad que ejecuta el pipeline. El error exacto y el stack trace dicen cuál falla primero.</li>
+              <li><strong>Corrección:</strong> muevo la dependencia al environment, publico, pruebo desde una sesión nueva y paso parámetros con nombres exactos. Fijo el lakehouse y documento la identidad.</li>
+              <li><strong>Evidencia:</strong> exit value con conteos, duración, vCores pico y comparación entre reruns. El verde no basta.</li>
+              <li><strong>Prevención:</strong> environment versionado, parameter cell obligatoria, validación de parámetros, prueba de humo desde pipeline y alerta por fallo o freshness.</li>
+              <li><strong>Trade-off:</strong> Full es más lento al publicar y arrancar, pero es reproducible y compatible con SJD. Quick solo para iterar. Subir el pool no corrige un contrato roto.</li>
+            </ol>
+
+            <div class="grid grid--2">
+              <div class="card">
+                <span class="card__kicker">Follow-up 1</span>
+                <h3>¿Por qué no basta con %pip?</h3>
+                <p>Porque instala en la sesión actual. No se publica ni se versiona, y el pipeline no lo ejecuta. La dependencia de producción va en el environment en Full.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Follow-up 2</span>
+                <h3>¿Qué identidad usa el pipeline?</h3>
+                <p>La última persona que modificó el pipeline. No es el owner del notebook. Si esa persona pierde permisos, el run falla; por eso se documenta y se prueba.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Follow-up 3</span>
+                <h3>¿Starter o custom pool?</h3>
+                <p>Starter para arranque rápido y cargas pequeñas; custom para nodos mayores, autoscale y control de costo. La decisión se justifica con vCores, ventana y latencia, no con gusto.</p>
+              </div>
+              <div class="card">
+                <span class="card__kicker">Follow-up 4</span>
+                <h3>¿Qué rompe un cambio a Runtime 2.0?</h3>
+                <p>JARs compilados para Scala 2.12 o Java 11, wheels sin soporte para Python 3.13 y cambios de comportamiento de Spark 4.1. Se prueba con inventario y plan de rollback.</p>
+              </div>
+            </div>
+
+            <details class="reveal">
+              <summary>English version · 60–90 seconds</summary>
+              <div class="reveal__body">
+                <p>
+                  “I would treat this as a contract problem before touching compute. A
+                  notebook does not carry its environment: it needs a parameter cell, an
+                  environment with the right runtime and libraries, a default lakehouse, a
+                  pool, and an execution identity. If it works interactively but fails in a
+                  pipeline, I would check those five contracts in that order. A missing module
+                  usually means the library was installed with %pip in the session instead of
+                  being published to the environment in Full mode. A wrong date usually means
+                  the parameter cell is missing or the names do not match. A write to the
+                  wrong place usually means the default lakehouse is not pinned. I would also
+                  confirm which identity the pipeline uses, because a notebook activity runs
+                  as the last user who modified the pipeline. Then I would add evidence: exit
+                  values with row counts, duration, peak vCores, and a rerun that proves
+                  idempotency. I would not scale the pool first; more compute does not fix a
+                  missing dependency or a wrong path. The trade-off is reproducibility versus
+                  iteration speed, and I would revisit the pool and runtime when volume,
+                  latency or libraries change.”
+                </p>
+              </div>
+            </details>
+          </section>
+
+          <!-- 12 -->
+          <section class="section" id="cierre">
+            <div class="section-head">
+              <span class="section-index">12</span>
+              <h2>Cierre: teach-back, cheat sheet y repaso</h2>
+            </div>
+
+            <h3>Teach-back de 2 minutos</h3>
+            <p>
+              Explica en voz alta, sin mirar la lección: “Un notebook es la receta; el
+              environment es la cocina; el pool es el turno; el lakehouse es la despensa; el
+              pipeline es el maître. Runtime 2.0 trae Spark 4.1, Java 21, Python 3.13 y Delta
+              4.2. Las librerías de producción van en el environment en Full, no en %pip. El
+              notebook se parametriza con una parameter cell y devuelve evidencia con exit.
+              El pipeline ejecuta con la identidad de la última persona que lo editó. El
+              cómputo se mide en vCores: 1 CU = 2 vCores, y un F64 llega a 384 con burst. Si
+              algo falla en el pipeline, reviso contrato, no tamaño”.
+            </p>
+            <p>
+              Si no puedes decirlo en dos minutos, vuelve a las secciones 02, 03 y 06. No
+              sigas al Día 8 con una idea borrosa de dónde vive el entorno.
+            </p>
+
+            <h3>Cheat sheet</h3>
+            <ul>
+              <li><strong>Runtime 2.0:</strong> Spark 4.1, Java 21, Scala 2.13, Python 3.13, Delta 4.2; GA y default. 1.3 en EOSA.</li>
+              <li><strong>Environment:</strong> runtime + librerías + pool + recursos. Se publica; el cambio no aplica hasta publicar.</li>
+              <li><strong>Libraries:</strong> Full para producción y SJD; Quick solo para notebooks en iteración; <code>%pip</code> es de sesión.</li>
+              <li><strong>Parameters:</strong> parameter cell, tipos simples, nombres ASCII; JSON para complejos.</li>
+              <li><strong>Identidad:</strong> interactivo = tú; pipeline = última persona que editó el pipeline; schedule = quien lo creó o actualizó.</li>
+              <li><strong>NotebookUtils:</strong> fs, notebook.run, runMultiple, exit, credentials, variableLibrary; no aplica a SJD.</li>
+              <li><strong>Cómputo:</strong> 1 CU = 2 vCores; F64 = 128 vCores, 384 con burst; starter solo Medium; X-Large/XX-Large no en trial.</li>
+              <li><strong>Sesión:</strong> arranque 5–10 s sin libs; +30 s–5 min Quick; +1–3 min Full; custom ~3 min; timeout 20 min por defecto.</li>
+              <li><strong>Lakehouse:</strong> Tables Delta vs Files; schemas con <code>dbo</code> por defecto; namespace de cuatro partes.</li>
+              <li><strong>Decisión:</strong> notebook para PySpark; SJD para binario; pipeline para orquestar; dataflow para landing declarativa.</li>
+            </ul>
+
+            <h3>Repetición espaciada</h3>
+            <ul class="checklist">
+              <li>
+                <label>
+                  <input type="checkbox" id="d7-card-1" data-persist>
+                  <span>Puedo explicar qué incluye Runtime 2.0 y qué rompe un cambio de runtime.</span>
+                </label>
+              </li>
+              <li>
+                <label>
+                  <input type="checkbox" id="d7-card-2" data-persist>
+                  <span>Puedo distinguir environment, pool, sesión y lakehouse con un ejemplo.</span>
+                </label>
+              </li>
+              <li>
+                <label>
+                  <input type="checkbox" id="d7-card-3" data-persist>
+                  <span>Puedo parametrizar un notebook y explicar qué identidad ejecuta cada run.</span>
+                </label>
+              </li>
+              <li>
+                <label>
+                  <input type="checkbox" id="d7-card-4" data-persist>
+                  <span>Puedo justificar Full vs Quick y por qué %pip no sirve en producción.</span>
+                </label>
+              </li>
+              <li>
+                <label>
+                  <input type="checkbox" id="d7-card-5" data-persist>
+                  <span>Puedo dimensionar un pool con vCores, nodos, autoscale y ventana.</span>
+                </label>
+              </li>
+            </ul>
+
+            <h3>Entregable del día</h3>
+            <div class="deliverable">
+              <strong>Antes de cerrar</strong>
+              <ul>
+                <li><code>nb_01_ingest_bronze</code> y <code>nb_02_silver</code> funcionando con parameter cell, schema explícito y MERGE.</li>
+                <li><code>env_retailops_v1</code> con Runtime 2.0 y librerías en Full, publicado y versionado.</li>
+                <li>Una ejecución desde <code>pl_ingest_batch</code> con parámetros distintos a los del editor.</li>
+                <li>Tres corridas con evidencia: filas leídas, escritas, duración, vCores pico y exit value.</li>
+                <li>Una prueba de fallo: librería ausente, parameter cell sin marcar o lakehouse equivocado.</li>
+                <li>Una nota de operación: identidad, pool, timeout de sesión, costo estimado y plan B.</li>
+                <li>Una ADR: por qué notebook y no SJD/dataflow en esta capa.</li>
+              </ul>
+            </div>
+
+            <div class="callout callout--staff">
+              <div class="callout__icon" aria-hidden="true">★</div>
+              <div>
+                <p class="callout__title">Próximo día</p>
+                <p>
+                  El Día 8 sube un nivel: orquestación senior con metadata-driven pipelines,
+                  schedules y triggers por evento, concurrencia, idempotencia, reintentos,
+                  rutas de alerta y diseño amigable para CI/CD. Llega con el notebook
+                  parametrizado y con una decisión escrita sobre qué orquesta y qué transforma.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="referencias">
+            <div class="section-head">
+              <span class="section-index">13</span>
+              <h2>Referencias oficiales</h2>
+            </div>
+            <p>
+              <strong>Docs verificadas:</strong> 2026-12-10. Fabric cambia con frecuencia:
+              si un label de la UI no coincide, contrasta con la documentación y adapta la
+              acción, no el concepto.
+            </p>
+            <ul>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/runtime" target="_blank" rel="noopener noreferrer">Apache Spark runtime in Fabric</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/runtime-2-0" target="_blank" rel="noopener noreferrer">Runtime 2.0 in Fabric</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/runtime-1-3" target="_blank" rel="noopener noreferrer">Runtime 1.3 in Fabric</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/spark-compute" target="_blank" rel="noopener noreferrer">Apache Spark compute for Data Engineering and Data Science</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/environment-manage-compute" target="_blank" rel="noopener noreferrer">Compute management in Fabric environments</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/environment-manage-library" target="_blank" rel="noopener noreferrer">Manage libraries in Fabric environments</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/author-execute-notebook" target="_blank" rel="noopener noreferrer">Develop, execute, and manage notebooks</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/how-to-use-notebook" target="_blank" rel="noopener noreferrer">How to use notebooks</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/notebook-utilities" target="_blank" rel="noopener noreferrer">NotebookUtils for Fabric</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/notebookutils/notebookutils-notebook-run" target="_blank" rel="noopener noreferrer">NotebookUtils notebook run and orchestration</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/configure-high-concurrency-session-notebooks" target="_blank" rel="noopener noreferrer">Configure high concurrency mode for notebooks</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/spark-job-definition" target="_blank" rel="noopener noreferrer">Apache Spark job definition</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/lakehouse-overview" target="_blank" rel="noopener noreferrer">What is a lakehouse?</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/lakehouse-schemas" target="_blank" rel="noopener noreferrer">Lakehouse schemas</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/notebook-activity" target="_blank" rel="noopener noreferrer">Notebook activity in Data Factory</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/dp-700" target="_blank" rel="noopener noreferrer">DP-700 study guide</a></li>
+            </ul>
+          </section>
+
+          <nav class="lesson-nav" aria-label="Navegación entre sesiones">
+            <a href="dia-06-dataflow-gen2.html">
+              <span class="lesson-nav__dir">Anterior</span>
+              <span class="lesson-nav__title">Lección del Día 06</span>
+            </a>
+            <a href="../exercises/dia-07-ejercicios.html">
+              <span class="lesson-nav__dir">Siguiente</span>
+              <span class="lesson-nav__title">Laboratorio del Día 07</span>
+            </a>
+          </nav>
+
+          <footer class="site-footer">
+            <span>RetailOps 360 · Microsoft Fabric Master Course · <span data-year>2026</span></span>
+            <div class="site-footer__links">
+              <a href="../index.html">Portada</a>
+              <a href="../exercises/dia-07-ejercicios.html">Laboratorio</a>
+              <a href="../solutions/dia-07-solucion.html">Solución</a>
+            </div>
+          </footer>
+        </article>
+
+        <aside class="toc" aria-label="En esta sesión">
+          <p class="toc__label">En esta sesión</p>
+          <ul>
+            <li><a href="#recuperacion">Recuperación activa</a></li>
+            <li><a href="#gancho">El incidente</a></li>
+            <li><a href="#modelo">Modelo mental</a></li>
+            <li><a href="#teoria">Runtime, entorno y cómputo</a></li>
+            <li><a href="#ejemplos">Tres ejemplos</a></li>
+            <li><a href="#review">Code review</a></li>
+            <li><a href="#demo">Demo guiada</a></li>
+            <li><a href="#senior">Lo que un senior ve</a></li>
+            <li><a href="#dp700">Lente DP-700</a></li>
+            <li><a href="#lab">Laboratorio</a></li>
+            <li><a href="#errores">Errores</a></li>
+            <li><a href="#entrevista">Entrevista</a></li>
+            <li><a href="#cierre">Cierre</a></li>
+            <li><a href="#referencias">Referencias</a></li>
+          </ul>
+          <a class="toc__back" href="#contenido">Volver arriba ↑</a>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <script src="../assets/course.js"></script>
+</body>
+</html>
