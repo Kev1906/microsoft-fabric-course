@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Día 09 · Solución y rúbrica · Modelado en lakehouse · RetailOps 360</title>
+  <meta name="description" content="Solución razonada y rúbrica senior del Día 9: contratos de bronze/silver/gold, grain, modelo dimensional, reconciliación, layout físico, compactación, retención y runbook para una tabla gold degradada.">
+  <link rel="stylesheet" href="../assets/course.css">
+  <script>
+    try {
+      var t = localStorage.getItem("fabric-theme");
+      if (t) document.documentElement.dataset.theme = t;
+      else if (matchMedia("(prefers-color-scheme: dark)").matches) {
+        document.documentElement.dataset.theme = "dark";
+      }
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+  <div class="reading-progress" id="readingProgress" aria-hidden="true"></div>
+
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="../index.html">
+        <span class="brand-mark">R3</span>
+        <span>
+          <strong>RetailOps 360</strong>
+          <small>Fabric Master Course</small>
+        </span>
+      </a>
+
+      <nav class="side-nav" aria-label="Navegación del curso">
+        <p class="nav-label">Curso</p>
+        <a class="side-link" href="../index.html">Portada del curso</a>
+
+        <p class="nav-label">Fase 0 · Completada</p>
+        <span class="side-link is-complete">Días 01–03 · Fundamentos</span>
+
+        <p class="nav-label">Fase 1 · Ingesta</p>
+        <a class="side-link" href="../lessons/dia-04-data-factory-pipelines-i.html">Día 04 · Pipelines I</a>
+        <a class="side-link" href="../lessons/dia-05-ingesta-incremental.html">Día 05 · Ingesta incremental</a>
+        <a class="side-link" href="../lessons/dia-06-dataflow-gen2.html">Día 06 · Dataflow Gen2</a>
+        <a class="side-link" href="../lessons/dia-07-spark-notebooks-entornos.html">Día 07 · Spark y entornos</a>
+        <a class="side-link" href="../lessons/dia-08-orquestacion-senior.html">Día 08 · Orquestación senior</a>
+
+        <p class="nav-label">Fase 2 · Transformación</p>
+        <a class="side-link" href="../lessons/dia-09-modelado-lakehouse.html">Día 09 · Modelado en lakehouse</a>
+        <a class="side-link side-link--sub" href="../lessons/dia-09-modelado-lakehouse.html">Lección</a>
+        <a class="side-link side-link--sub" href="../exercises/dia-09-ejercicios.html">Laboratorio</a>
+        <a class="side-link side-link--sub is-active" href="dia-09-solucion.html" aria-current="page">Solución</a>
+        <a class="side-link is-locked" href="#" aria-disabled="true" tabindex="-1">Día 10 · PySpark de producción</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <p class="sidebar-note">Solo después de intentarlo. El valor está en comparar el razonamiento, no en copiar el DDL.</p>
+        <button class="theme-toggle" type="button" aria-label="Cambiar tema" aria-pressed="false">
+          <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+          <span class="theme-toggle__label">Oscuro</span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="main" id="contenido">
+      <div class="topbar">
+        <div class="crumbs">
+          <span>Fase 2</span><span aria-hidden="true">/</span><span>Día 09</span><span aria-hidden="true">/</span><strong>Solución</strong>
+        </div>
+        <div class="topbar-meta">
+          <span class="read-time">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            30–40 min
+          </span>
+          <button class="theme-toggle" type="button" aria-label="Cambiar tema" aria-pressed="false">
+            <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+            <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+            <span class="theme-toggle__label">Oscuro</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="page-grid">
+        <article class="article">
+          <header class="hero">
+            <div class="hero-ornament" aria-hidden="true">S9</div>
+            <ul class="eyebrow">
+              <li class="chip chip--accent">Día 09 · Solución</li>
+              <li class="chip">Rúbrica senior</li>
+              <li class="chip chip--soft">Después de intentarlo</li>
+            </ul>
+            <h1>La solución no es el star schema. <em>Es el contrato que lo hace verdad.</em></h1>
+            <p class="lede">
+              Hay muchas formas válidas de modelar RetailOps. Lo que separa una
+              respuesta junior de una Staff no es el número de tablas: es saber qué
+              representa una fila, cómo se prueba, cómo se lee y quién responde
+              cuando el número no cuadra.
+            </p>
+
+            <div class="tldr">
+              <p class="tldr__label">Cómo leer esta página</p>
+              <p><strong>No copies.</strong> Compara. Pregúntate qué riesgo viste tú que aquí falta y qué supuesto tuyo no sobreviviría a 10x volumen.</p>
+              <p><strong>Calibra.</strong> La rúbrica es 0–3 por criterio. Un 2 sólido es bueno; no necesitas 3 en todo para avanzar.</p>
+              <p><strong>Anota.</strong> Guarda una decisión que cambiarías después de leer. Ese es el aprendizaje real.</p>
+            </div>
+          </header>
+
+          <section class="section" id="enfoque">
+            <div class="section-head">
+              <span class="section-index">01</span>
+              <h2>Cómo aborda esto un Staff Engineer</h2>
+            </div>
+            <p>
+              Antes de las respuestas concretas, este es el orden mental que uso.
+              Sirve para cualquier modelo de RetailOps, no solo para el Día 9.
+            </p>
+            <ol class="rail">
+              <li>
+                <span class="rail__dot">1</span>
+                <span class="rail__title">Define el grain antes de la tabla</span>
+                <span class="rail__body">“Una fila representa…”. Si la frase no cabe en una línea, no hay modelo. El grain decide joins, métricas, claves y pruebas.</span>
+              </li>
+              <li>
+                <span class="rail__dot">2</span>
+                <span class="rail__title">Separa fidelidad, consistencia y semántica</span>
+                <span class="rail__body">Bronze conserva, silver normaliza, gold interpreta. Si una capa no añade una garantía, es una copia con otro nombre.</span>
+              </li>
+              <li>
+                <span class="rail__dot">3</span>
+                <span class="rail__title">Prueba el número, no solo el job</span>
+                <span class="rail__body">Reconcilia contra el origen al grain declarado. Un refresh en verde con fan-out es un incidente silencioso.</span>
+              </li>
+              <li>
+                <span class="rail__dot">4</span>
+                <span class="rail__title">Diseña el layout por consumo</span>
+                <span class="rail__body">Archivos de 128 MB–1 GB, clustering por filtros reales, V-Order solo si el lector lo justifica. Mide antes y después.</span>
+              </li>
+              <li>
+                <span class="rail__dot">5</span>
+                <span class="rail__title">Opera la tabla como producto</span>
+                <span class="rail__body">Owner, freshness, retención, compactación, cambios de schema y runbook. Sin esto, gold es una foto, no un producto.</span>
+              </li>
+            </ol>
+          </section>
+
+          <section class="section" id="m1">
+            <div class="section-head">
+              <span class="section-index">02</span>
+              <h2>Misión 01 · Tres capas, un contrato</h2>
+            </div>
+
+            <h3>Cómo lo abordaría</h3>
+            <p>
+              Primero escribo el contrato de cada capa y el grain del hecho. Después
+              construyo bronze sin reglas, silver con clave y cuarentena, y gold con
+              dimensiones conformadas. La reconciliación no es un reporte: es un
+              gate que impide publicar un número que no cuadra.
+            </p>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Capa</th><th scope="col">Contrato verificable</th><th scope="col">Prueba</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">Bronze</th><td>Todo lo que llegó está, con archivo, lote y timestamp.</td><td>Conteo de filas ≥ filas del archivo; columnas de auditoría no nulas.</td></tr>
+                  <tr><th scope="row">Silver</th><td>Una fila por <code>sale_id + line_id</code>; inválidos en cuarentena con motivo.</td><td>Duplicados por clave = 0; cuarentena + válidos = total de bronze.</td></tr>
+                  <tr><th scope="row">Gold</th><td>Una fila por línea de venta; métricas aditivas; dimensiones existentes.</td><td>Conteo = líneas de silver; suma reconcilia; huérfanos de dimensión = 0.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">DDL mínimo · schemas y tablas</span>
+              </div>
+              <pre><code><span class="tok-key">CREATE SCHEMA IF NOT EXISTS</span> bronze;
+<span class="tok-key">CREATE SCHEMA IF NOT EXISTS</span> silver;
+<span class="tok-key">CREATE SCHEMA IF NOT EXISTS</span> gold;
+
+<span class="tok-key">CREATE TABLE IF NOT EXISTS</span> bronze.sales_raw (
+  sale_id      <span class="tok-key">STRING</span>,
+  line_id      <span class="tok-key">INT</span>,
+  sale_date    <span class="tok-key">STRING</span>,
+  store_id     <span class="tok-key">STRING</span>,
+  product_id   <span class="tok-key">STRING</span>,
+  quantity     <span class="tok-key">INT</span>,
+  amount       <span class="tok-key">STRING</span>,
+  _source_file <span class="tok-key">STRING</span>,
+  _batch_id    <span class="tok-key">STRING</span>,
+  _ingested_at <span class="tok-key">TIMESTAMP</span>,
+  _corrupt_record <span class="tok-key">STRING</span>
+) <span class="tok-key">USING DELTA</span>;
+
+<span class="tok-key">CREATE TABLE IF NOT EXISTS</span> silver.sales_clean (
+  sale_id     <span class="tok-key">STRING</span> <span class="tok-key">NOT NULL</span>,
+  line_id     <span class="tok-key">INT</span>    <span class="tok-key">NOT NULL</span>,
+  sale_date   <span class="tok-key">DATE</span>,
+  store_id    <span class="tok-key">STRING</span>,
+  product_id  <span class="tok-key">STRING</span>,
+  quantity    <span class="tok-key">INT</span>,
+  net_amount  <span class="tok-key">DECIMAL</span>(18,2),
+  _batch_id   <span class="tok-key">STRING</span>,
+  _ingested_at <span class="tok-key">TIMESTAMP</span>
+) <span class="tok-key">USING DELTA</span>;</code></pre>
+            </div>
+
+            <p>
+              El DDL de gold debe incluir el grain como comentario y como prueba. No
+              basta con que la columna exista: la clave debe ser única y la suma debe
+              reconciliar.
+            </p>
+
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">Gold · grain de línea + gate de reconciliación</span>
+              </div>
+              <pre><code><span class="tok-com">-- Grain: una fila = una línea de venta (sale_id, line_id).</span>
+<span class="tok-key">CREATE OR REPLACE TABLE</span> gold.fact_sales
+<span class="tok-key">CLUSTER BY</span> (date_key, store_id)
+<span class="tok-key">AS</span>
+<span class="tok-key">SELECT</span>
+  l.sale_id,
+  l.line_id,
+  CAST(date_format(s.sale_date, <span class="tok-str">'yyyyMMdd'</span>) <span class="tok-key">AS INT</span>) <span class="tok-key">AS</span> date_key,
+  s.store_id,
+  l.product_id,
+  l.quantity,
+  l.net_amount
+<span class="tok-key">FROM</span> silver.sales_clean l
+<span class="tok-key">JOIN</span> (
+  <span class="tok-key">SELECT DISTINCT</span> sale_id, sale_date, store_id
+  <span class="tok-key">FROM</span> silver.sales_clean
+) s <span class="tok-key">ON</span> s.sale_id = l.sale_id;
+
+<span class="tok-com">-- Gate: si no cuadra, el job debe fallar, no solo imprimir.</span>
+<span class="tok-key">WITH</span> check <span class="tok-key">AS</span> (
+  <span class="tok-key">SELECT</span>
+    (<span class="tok-key">SELECT</span> SUM(net_amount) <span class="tok-key">FROM</span> gold.fact_sales) <span class="tok-key">AS</span> gold_total,
+    (<span class="tok-key">SELECT</span> SUM(net_amount) <span class="tok-key">FROM</span> silver.sales_clean) <span class="tok-key">AS</span> silver_total
+)
+<span class="tok-key">SELECT</span> * <span class="tok-key">FROM</span> check
+<span class="tok-key">WHERE</span> abs(gold_total - silver_total) &gt; 0.01;</code></pre>
+            </div>
+
+            <p>
+              <strong>Nota importante:</strong> el <code>DISTINCT</code> de la
+              cabecera evita repetir atributos de la venta, pero no corrige un grain
+              mal elegido. Si la cabecera tuviera columnas que cambian por línea, el
+              modelo necesitaría otra decisión. La prueba de conteo es la que detecta
+              el fan-out.
+            </p>
+
+            <h3>Evidencia de los runs</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Run</th><th scope="col">Bronze</th><th scope="col">Silver</th><th scope="col">Gold</th><th scope="col">Resultado</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">1 · inicial</th><td>1.200.000 filas</td><td>1.198.500 válidas; 1.500 en cuarentena</td><td>1.198.500 líneas</td><td>Reconciliación 0.00; publica.</td></tr>
+                  <tr><th scope="row">2 · rerun</th><td>2.400.000 (append)</td><td>1.198.500 (MERGE)</td><td>1.198.500</td><td>La tabla limpia no crece; el bronze conserva ambos lotes.</td></tr>
+                  <tr><th scope="row">3 · fan-out</th><td>Sin cambios</td><td>Sin cambios</td><td>1.198.500 filas, suma inflada</td><td>Gate falla; no publica.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>Lo que no haría</h3>
+            <ul>
+              <li>Construir gold directamente desde bronze “para ahorrar una capa”.</li>
+              <li>Deduplicar con <code>dropDuplicates()</code> sin regla de desempate.</li>
+              <li>Guardar la cuarentena sin motivo ni batch.</li>
+              <li>Imprimir la reconciliación y continuar aunque no cuadre.</li>
+              <li>Reescribir toda la tabla cada noche para “evitar duplicados”.</li>
+            </ul>
+
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">Señales de un 3/3 en esta misión</p>
+                <p>
+                  Grain escrito y defendido, tres contratos con pruebas, cuarentena
+                  con motivo, reconciliación que falla el run, rerun estable y
+                  evidencia de conteos. Si el total cuadra “por casualidad”, todavía
+                  no hay control.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="m2">
+            <div class="section-head">
+              <span class="section-index">03</span>
+              <h2>Misión 02 · El gold que duplicaba revenue</h2>
+            </div>
+
+            <h3>Cómo lo abordaría</h3>
+            <p>
+              Primero separo ventas y devoluciones: no son el mismo hecho y no
+              necesariamente comparten grain. Después elijo el grain más bajo que
+              responde las preguntas del negocio, conformo dimensiones y defino cada
+              métrica con fórmula y fuente. El layout se decide al final, con los
+              filtros reales del dashboard.
+            </p>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Pregunta</th><th scope="col">Decisión razonable</th><th scope="col">Por qué</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">Grain de ventas</th><td>Una línea de venta por transacción.</td><td>Permite unidades, descuento y margen por producto sin repetir cabecera.</td></tr>
+                  <tr><th scope="row">Grain de devoluciones</th><td>Una línea devuelta por transacción de devolución.</td><td>Tiene su propia clave y fecha; mezclarlo en el hecho de ventas oculta el evento.</td></tr>
+                  <tr><th scope="row">Dimensiones</th><td><code>dim_date</code>, <code>dim_store</code>, <code>dim_product</code>, opcional <code>dim_customer</code>.</td><td>Claves conformadas y atributos reutilizables por varios hechos.</td></tr>
+                  <tr><th scope="row">Métricas</th><td>Bruto, descuento, neto, unidades, costo, margen, devoluciones.</td><td>Cada una con fórmula y fuente; el margen necesita costo real.</td></tr>
+                  <tr><th scope="row">Agregados</th><td><code>agg_sales_daily_store</code> si el dashboard lo justifica.</td><td>Reduce scan para KPIs repetidos; se deriva del hecho, no se inventa.</td></tr>
+                  <tr><th scope="row">Layout</th><td>Liquid clustering por <code>date_key</code> y <code>store_id</code>; sin partición.</td><td>Son los filtros reales; baja cardinalidad y buen file skipping.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="arch">
+              <div class="arch__layer">
+                <p class="arch__label">Hechos</p>
+                <div class="arch__boxes">
+                  <div class="arch__box arch__box--accent">fact_sales<small>grain: línea</small></div>
+                  <div class="arch__box arch__box--accent">fact_returns<small>grain: línea devuelta</small></div>
+                  <div class="arch__box">agg_sales_daily<small>derivado</small></div>
+                </div>
+              </div>
+              <div class="arch__arrow" aria-hidden="true">↔</div>
+              <div class="arch__layer">
+                <p class="arch__label">Dimensiones conformadas</p>
+                <div class="arch__boxes">
+                  <div class="arch__box arch__box--teal">dim_date<small>date_key</small></div>
+                  <div class="arch__box arch__box--teal">dim_store<small>store_id</small></div>
+                  <div class="arch__box arch__box--teal">dim_product<small>product_id</small></div>
+                  <div class="arch__box arch__box--teal">dim_customer<small>customer_id</small></div>
+                </div>
+              </div>
+            </div>
+
+            <h3>Definiciones de métricas</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Métrica</th><th scope="col">Fórmula</th><th scope="col">Fuente / cuidado</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">Revenue bruto</th><td><code>SUM(quantity * unit_price)</code></td><td>Precio de lista al momento de la venta; no el precio actual.</td></tr>
+                  <tr><th scope="row">Descuento</th><td><code>SUM(discount_amount)</code></td><td>Debe existir en silver; si no, no lo inventes.</td></tr>
+                  <tr><th scope="row">Revenue neto</th><td><code>bruto - descuento</code> o <code>SUM(net_amount)</code></td><td>Una sola definición para todo el modelo.</td></tr>
+                  <tr><th scope="row">Unidades</th><td><code>SUM(quantity)</code></td><td>Aditivo al grain de línea.</td></tr>
+                  <tr><th scope="row">Costo</th><td><code>SUM(quantity * unit_cost)</code></td><td>Si falta costo, el margen es incompleto: márcalo.</td></tr>
+                  <tr><th scope="row">Margen</th><td><code>revenue_neto - costo</code></td><td>No lo calcules en el dashboard con otra fórmula.</td></tr>
+                  <tr><th scope="row">Devoluciones</th><td><code>SUM(return_amount)</code> en <code>fact_returns</code></td><td>No las restes de ventas sin una vista que lo declare.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">Dimensiones y hecho · DDL conceptual</span>
+              </div>
+              <pre><code><span class="tok-key">CREATE TABLE</span> gold.dim_date (
+  date_key   <span class="tok-key">INT</span> <span class="tok-key">NOT NULL</span>,
+  full_date  <span class="tok-key">DATE</span> <span class="tok-key">NOT NULL</span>,
+  year       <span class="tok-key">INT</span>,
+  month      <span class="tok-key">INT</span>,
+  week       <span class="tok-key">INT</span>,
+  is_weekend <span class="tok-key">BOOLEAN</span>
+);
+
+<span class="tok-key">CREATE TABLE</span> gold.dim_product (
+  product_id   <span class="tok-key">STRING</span> <span class="tok-key">NOT NULL</span>,
+  product_name <span class="tok-key">STRING</span>,
+  category     <span class="tok-key">STRING</span>,
+  brand        <span class="tok-key">STRING</span>
+);
+
+<span class="tok-key">CREATE TABLE</span> gold.fact_sales (
+  sale_id     <span class="tok-key">STRING</span> <span class="tok-key">NOT NULL</span>,
+  line_id     <span class="tok-key">INT</span>    <span class="tok-key">NOT NULL</span>,
+  date_key    <span class="tok-key">INT</span>    <span class="tok-key">NOT NULL</span>,
+  store_id    <span class="tok-key">STRING</span> <span class="tok-key">NOT NULL</span>,
+  product_id  <span class="tok-key">STRING</span> <span class="tok-key">NOT NULL</span>,
+  quantity    <span class="tok-key">INT</span>,
+  gross_amount <span class="tok-key">DECIMAL</span>(18,2),
+  discount_amount <span class="tok-key">DECIMAL</span>(18,2),
+  net_amount  <span class="tok-key">DECIMAL</span>(18,2),
+  cost_amount <span class="tok-key">DECIMAL</span>(18,2)
+) <span class="tok-key">CLUSTER BY</span> (date_key, store_id);</code></pre>
+            </div>
+
+            <h3>Layout: decisión y medición</h3>
+            <p>
+              Elijo liquid clustering por <code>date_key</code> y
+              <code>store_id</code> porque el dashboard filtra por fecha y tienda y
+              agrupa por producto. No particiono: las particiones por fecha en una
+              tabla de este tamaño crearían muchos directorios pequeños y no
+              aislarían escritores concurrentes. V-Order solo si Direct Lake es el
+              consumidor principal y tras medir el coste de escritura.
+            </p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Métrica</th><th scope="col">Antes</th><th scope="col">Después</th><th scope="col">Cómo se mide</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">Archivos</th><td>38.000</td><td>≈ 600 si 76 GB / 128 MB</td><td><code>DESCRIBE DETAIL</code> → <code>numFiles</code>.</td></tr>
+                  <tr><th scope="row">Tamaño medio</th><td>2 MB</td><td>≈ 128 MB</td><td><code>sizeInBytes / numFiles</code>.</td></tr>
+                  <tr><th scope="row">Archivos escaneados</th><td>Alto para filtros de fecha/tienda</td><td>Menor tras clustering</td><td>Plan de Spark / UI de consulta.</td></tr>
+                  <tr><th scope="row">Duración</th><td>Medir</td><td>Medir</td><td>Misma consulta, misma capacidad, antes/después.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              <strong>Supuesto explícito:</strong> 38.000 archivos × 2 MB ≈ 76 GB de
+              datos activos. Si el almacenamiento reportado es 3 TB, la diferencia
+              probablemente son versiones antiguas y archivos no referenciados, no
+              solo la tabla activa. No presentes 76 GB como “el tamaño real” sin
+              verificar <code>DESCRIBE DETAIL</code> y el historial.
+            </p>
+
+            <h3>Pruebas</h3>
+            <ul>
+              <li><strong>Fan-out:</strong> <code>COUNT(*)</code> de <code>fact_sales</code> debe igualar el conteo de líneas de silver; la suma debe reconciliar.</li>
+              <li><strong>Integridad referencial:</strong> hechos con <code>product_id</code> o <code>store_id</code> que no existen en su dimensión deben ser 0 o estar marcados como “Unknown”.</li>
+              <li><strong>Grain:</strong> <code>COUNT(*) = COUNT(DISTINCT sale_id, line_id)</code>.</li>
+              <li><strong>Métrica:</strong> una consulta de control reproduce el revenue neto con la fórmula documentada.</li>
+            </ul>
+
+            <h3>Si el volumen crece 10x</h3>
+            <p>
+              El grain y las dimensiones no cambian; el layout sí. Revisaría el
+              tamaño objetivo (hacia 1 GB), el número de columnas de clustering
+              (mantener 1–4), la necesidad de agregados y el coste de compactar. No
+              cambiaría el significado de una fila ni partiría el hecho por “mes”
+              solo por volumen; si hiciera falta, evaluaría partición por una columna
+              de baja cardinalidad con ≥ 1 GB por partición y aislamiento real de
+              escritores.
+            </p>
+
+            <h3>Lo que no haría</h3>
+            <ul>
+              <li>Meter devoluciones como filas negativas sin una clave y un grain explícitos.</li>
+              <li>Sumar la cabecera después del join de líneas.</li>
+              <li>Crear una tabla ancha “porque BI hace menos joins”.</li>
+              <li>Particionar por <code>sale_id</code> o por fecha sin medir.</li>
+              <li>Calcular el margen en DAX con un costo que no está en silver.</li>
+            </ul>
+
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">Señales de un 3/3 en esta misión</p>
+                <p>
+                  Grain y hechos separados, dimensiones conformadas, métricas con
+                  fórmula y fuente, layout justificado con filtros y medición,
+                  pruebas de fan-out e integridad, y una decisión clara para 10x.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="m3">
+            <div class="section-head">
+              <span class="section-index">04</span>
+              <h2>Misión 03 · 38.000 archivos y 40 segundos</h2>
+            </div>
+
+            <h3>Diagnóstico</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Síntoma</th><th scope="col">Causa probable</th><th scope="col">Evidencia que lo confirma</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">38.000 archivos de 2 MB</th><td>Reescritura total diaria sin compactación; tamaño objetivo malo o inexistente.</td><td><code>DESCRIBE DETAIL</code>: <code>numFiles</code> alto, <code>sizeInBytes / numFiles</code> bajo.</td></tr>
+                  <tr><th scope="row">Consulta de 40 segundos</th><td>Metadata y apertura de archivos; file skipping pobre.</td><td>Plan con muchos archivos escaneados para un filtro selectivo.</td></tr>
+                  <tr><th scope="row">Storage +3 TB</th><td>Versiones antiguas, archivos no referenciados y CDF/retención.</td><td><code>DESCRIBE HISTORY</code>, tamaño de la tabla activa vs almacenamiento total.</td></tr>
+                  <tr><th scope="row">Riesgo de compliance</th><td><code>VACUUM</code> con 1 día cuando auditoría exige 30.</td><td>Política de retención y versiones disponibles.</td></tr>
+                  <tr><th scope="row">Propuesta de particionar por <code>sale_id</code></th><td>Confundir partición con file skipping.</td><td>Cardinalidad altísima; cientos de miles de carpetas.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">Medición · antes de tocar nada</span>
+              </div>
+              <pre><code><span class="tok-key">DESCRIBE DETAIL</span> gold.fact_sales;
+<span class="tok-key">DESCRIBE HISTORY</span> gold.fact_sales;
+
+<span class="tok-com">-- Archivos y tamaño medio en PySpark</span>
+d = spark.sql(<span class="tok-str">"DESCRIBE DETAIL gold.fact_sales"</span>).first()
+files = d[<span class="tok-str">"numFiles"</span>]
+size_gb = d[<span class="tok-str">"sizeInBytes"</span>] / (1024**3)
+avg_mb = (d[<span class="tok-str">"sizeInBytes"</span>] / files / (1024**2)) <span class="tok-key">if</span> files <span class="tok-key">else</span> 0
+print(files, round(size_gb, 2), round(avg_mb, 1))</code></pre>
+            </div>
+
+            <h3>Decisión de layout</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Opción</th><th scope="col">Veredicto</th><th scope="col">Razón</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">Particionar por <code>sale_id</code></th><td>No</td><td>Alta cardinalidad; crea un archivo por venta y empeora el problema.</td></tr>
+                  <tr><th scope="row">Particionar por fecha</th><td>No por defecto</td><td>Puede crear muchas particiones pequeñas; solo con ≥ 1 GB por partición y escritores aislados.</td></tr>
+                  <tr><th scope="row">Liquid clustering por <code>date_key</code>, <code>store_id</code></th><td>Sí</td><td>Filtros reales, baja cardinalidad, file skipping sin carpetas; Runtime 2.0 para clustering incremental.</td></tr>
+                  <tr><th scope="row">Sin layout, solo compactar</th><td>Parcial</td><td>Mejora archivos, pero no la poda por filtros; insuficiente si el dashboard filtra siempre.</td></tr>
+                  <tr><th scope="row">V-Order</th><td>Condicional</td><td>Solo si Direct Lake es consumidor principal; medir el coste de escritura.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>Plan por fases</h3>
+            <ol class="rail">
+              <li>
+                <span class="rail__dot">1</span>
+                <span class="rail__title">Contener</span>
+                <span class="rail__body">Congelar cambios de layout y retención; preservar la tabla; identificar la ventana de mantenimiento y el consumidor crítico.</span>
+              </li>
+              <li>
+                <span class="rail__dot">2</span>
+                <span class="rail__title">Medir línea base</span>
+                <span class="rail__body">Archivos, tamaño, duración de la consulta crítica, archivos escaneados y versiones disponibles. Sin línea base no hay mejora demostrable.</span>
+              </li>
+              <li>
+                <span class="rail__dot">3</span>
+                <span class="rail__title">Corregir el pipeline</span>
+                <span class="rail__body">Dejar de reescribir toda la tabla: MERGE incremental o overwrite de la ventana. Activar auto compaction y optimize write donde aplique.</span>
+              </li>
+              <li>
+                <span class="rail__dot">4</span>
+                <span class="rail__title">Compactar y clusterizar</span>
+                <span class="rail__body"><code>OPTIMIZE</code> una vez para el backlog; definir clustering por filtros; programar mantenimiento. Evitar <code>OPTIMIZE FULL</code> salvo cambio de claves.</span>
+              </li>
+              <li>
+                <span class="rail__dot">5</span>
+                <span class="rail__title">Corregir retención</span>
+                <span class="rail__body">Volver a una retención compatible con auditoría (≥ 7 días; 30 si el negocio lo exige). Si hace falta más historia, tabla de archivo, no time travel infinito.</span>
+              </li>
+              <li>
+                <span class="rail__dot">6</span>
+                <span class="rail__title">Validar y comunicar</span>
+                <span class="rail__body">Repetir la consulta crítica, comparar métricas, validar reconciliación y comunicar impacto, riesgo y siguiente ventana.</span>
+              </li>
+            </ol>
+
+            <h3>Impacto con supuestos explícitos</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Cálculo</th><th scope="col">Supuesto</th><th scope="col">Resultado</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">Datos activos</th><td>38.000 archivos × 2 MB</td><td>≈ 76 GB de datos referenciados por la tabla activa.</td></tr>
+                  <tr><th scope="row">Archivos tras compactar</th><td>Objetivo 128 MB, sin cambio de volumen</td><td>76 GB / 128 MB ≈ 608 archivos.</td></tr>
+                  <tr><th scope="row">Almacenamiento recuperable</th><td>El total reportado incluye versiones y archivos no referenciados; la tabla activa es 76 GB</td><td>Hasta ~3 TB menos si el resto es obsoleto y la retención lo permite; verificar antes de borrar.</td></tr>
+                  <tr><th scope="row">Latencia</th><td>No se promete un número sin medir</td><td>Objetivo: reducir archivos escaneados y metadata; validar con la misma consulta y capacidad.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              Los números anteriores son aritmética con supuestos, no un benchmark.
+              La mejora real depende de la distribución, del motor, de la capacidad y
+              de la consulta. Presenta siempre el antes/después medido.
+            </p>
+
+            <h3>Runbook</h3>
+            <ol>
+              <li><strong>Detectar:</strong> alerta de duración, archivos o storage; identificar tabla, versión, consulta y consumidor afectado.</li>
+              <li><strong>Contener:</strong> pausar mantenimiento riesgoso y reescrituras; no ejecutar <code>VACUUM</code> ni <code>OPTIMIZE FULL</code> sin ventana.</li>
+              <li><strong>Medir:</strong> <code>DESCRIBE DETAIL</code>, <code>DESCRIBE HISTORY</code>, plan de la consulta y línea base de duración.</li>
+              <li><strong>Reparar:</strong> corregir write mode, compactar, definir clustering y ajustar retención. Un cambio por vez, con validación.</li>
+              <li><strong>Validar:</strong> reconciliación, conteos, duración, archivos escaneados y versiones de time travel disponibles.</li>
+              <li><strong>Comunicar:</strong> impacto, causa, qué se cambió, qué queda pendiente y próximo control.</li>
+              <li><strong>Prevenir:</strong> auto compaction, alerta de archivos, revisión mensual de layout y prueba de restore.</li>
+            </ol>
+
+            <h3>Métricas con umbral</h3>
+            <ul>
+              <li><strong>Archivos por tabla:</strong> tendencia; alerta si crece más rápido que el volumen activo.</li>
+              <li><strong>Tamaño medio:</strong> mantener dentro de 128 MB–1 GB según tabla; investigar si cae por debajo de 128 MB de forma sostenida.</li>
+              <li><strong>Duración de la consulta crítica:</strong> umbral definido con el negocio (por ejemplo, dentro del SLA del dashboard), medido en la misma capacidad.</li>
+              <li><strong>Archivos escaneados por consulta:</strong> debe bajar tras clustering; si no, revisar predicados y estadísticas.</li>
+              <li><strong>Cobertura de time travel:</strong> versiones disponibles ≥ requisito de auditoría; alerta si <code>VACUUM</code> reduce la ventana.</li>
+            </ul>
+
+            <h3>ADR de ejemplo</h3>
+            <div class="glossary">
+              <div class="glossary__row">
+                <span class="glossary__term">Decisión</span>
+                <span class="glossary__def">Gold en lakehouse con star schema, grain de línea, liquid clustering por <code>date_key</code> y <code>store_id</code>, compactación programada, retención de <code>VACUUM</code> alineada con auditoría y V-Order solo si Direct Lake es consumidor principal.</span>
+              </div>
+              <div class="glossary__row">
+                <span class="glossary__term">Alternativas</span>
+                <span class="glossary__def">Particionar por <code>sale_id</code> o fecha; tabla ancha única; reescribir toda la tabla cada noche; V-Order para todo; <code>VACUUM</code> de 1 día.</span>
+              </div>
+              <div class="glossary__row">
+                <span class="glossary__term">Por qué</span>
+                <span class="glossary__def">El grain de línea evita fan-out; las dimensiones conformadas dan semántica; el clustering poda por filtros reales; la compactación reduce metadata; la retención protege auditoría.</span>
+              </div>
+              <div class="glossary__row">
+                <span class="glossary__term">Consecuencia</span>
+                <span class="glossary__def">Más modelado y mantenimiento; a cambio, un número reconciliable, un dashboard que escala y una tabla operable.</span>
+              </div>
+            </div>
+
+            <h3>Lo que no haría</h3>
+            <ul>
+              <li>Particionar por <code>sale_id</code> para “reducir el scan”.</li>
+              <li>Ejecutar <code>OPTIMIZE FULL</code> en horario de comité sin ventana.</li>
+              <li>Borrar 3 TB con <code>VACUUM</code> sin saber qué versiones necesita auditoría.</li>
+              <li>Prometer “40 a 2 segundos” sin medir la misma consulta y capacidad.</li>
+              <li>Compactar una tabla con fan-out y llamarlo arreglo.</li>
+              <li>Dejar el pipeline reescribiendo toda la tabla cada noche.</li>
+            </ul>
+
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">Señales de un 3/3 en esta misión</p>
+                <p>
+                  Diagnóstico separado en tres causas, línea base medida, decisión
+                  de layout que rechaza alta cardinalidad, plan por fases,
+                  cuantificación con supuestos, retención compatible con auditoría,
+                  runbook y métricas con umbral.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="rubrica">
+            <div class="section-head">
+              <span class="section-index">05</span>
+              <h2>Rúbrica senior</h2>
+            </div>
+            <p>
+              Seis criterios, 0–3 cada uno. El curso considera aprobado un promedio
+              ≥ 2,5 y ningún criterio en 0. No es una nota escolar: es una
+              calibración para saber qué reforzar antes del Día 10.
+            </p>
+
+            <div class="rubric">
+              <div class="rubric__row rubric__row--head">
+                <span>Criterio</span><span>Puntos</span><span>Qué mira un Staff</span>
+              </div>
+              <div class="rubric__row">
+                <span>Corrección técnica</span><span class="rubric__score">0–3</span><span>El grain está declarado, el hecho reconcilia con silver y el rerun no duplica.</span>
+              </div>
+              <div class="rubric__row">
+                <span>Trade-offs</span><span class="rubric__score">0–3</span><span>Compara star schema/tabla ancha, clustering/partición, V-Order sí/no y lakehouse/warehouse con consecuencias.</span>
+              </div>
+              <div class="rubric__row">
+                <span>Operación</span><span class="rubric__score">0–3</span><span>Owner, freshness, mantenimiento, retención, runbook y recuperación.</span>
+              </div>
+              <div class="rubric__row">
+                <span>Costo y performance</span><span class="rubric__score">0–3</span><span>Mide archivos, tamaño, archivos escaneados y duración; justifica compactar y no compactar.</span>
+              </div>
+              <div class="rubric__row">
+                <span>Seguridad y gobierno</span><span class="rubric__score">0–3</span><span>Datos mínimos, contrato de schema, retención compatible con auditoría y cambios controlados.</span>
+              </div>
+              <div class="rubric__row">
+                <span>Comunicación</span><span class="rubric__score">0–3</span><span>Explica el grain, el número y el trade-off en 90 segundos, con evidencia.</span>
+              </div>
+            </div>
+
+            <div class="score-scale">
+              <div class="score score--top">
+                <strong>2.5–3.0</strong>
+                <span>Staff: operable y defendible. Ningún criterio en 0.</span>
+              </div>
+              <div class="score">
+                <strong>2.0–2.4</strong>
+                <span>Sólido: funciona, pero falta un trade-off o una métrica.</span>
+              </div>
+              <div class="score">
+                <strong>1.0–1.9</strong>
+                <span>Junior: el camino feliz funciona; la operación queda para después.</span>
+              </div>
+              <div class="score score--low">
+                <strong>0–0.9</strong>
+                <span>Rehacer: no hay grain, reconciliación ni evidencia.</span>
+              </div>
+            </div>
+
+            <h3>Qué mide cada misión</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Misión</th><th scope="col">Foco principal</th><th scope="col">Señal de 3/3</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">01 · Tres capas</th><td>Contratos, grain, dedup, cuarentena y reconciliación.</td><td>Rerun estable, total cuadra, inválidos explicados y evidencia.</td></tr>
+                  <tr><th scope="row">02 · Revenue duplicado</th><td>Modelo dimensional, métricas y layout.</td><td>Fan-out corregido, dimensiones conformadas, layout medido y pruebas.</td></tr>
+                  <tr><th scope="row">03 · 38.000 archivos</th><td>Diagnóstico, mantenimiento, retención y runbook.</td><td>Tres causas separadas, plan con números, retención segura y umbrales.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="callout callout--staff">
+              <div class="callout__icon" aria-hidden="true">★</div>
+              <div>
+                <p class="callout__title">Las cinco señales de una respuesta Staff</p>
+                <p>
+                  1) Grain declarado y probado. 2) Reconciliación que falla el run.
+                  3) Dimensiones conformadas y métricas con fórmula. 4) Layout
+                  elegido por consumo y medido antes/después. 5) Owner, freshness,
+                  retención y runbook. Si falta una, todavía hay margen.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="cierre">
+            <div class="section-head">
+              <span class="section-index">06</span>
+              <h2>Qué sigue</h2>
+            </div>
+            <p>
+              El Día 10 entra en PySpark de producción: deduplicación avanzada,
+              SCD2, datos tardíos, MERGE con evolución de schema, cuarentena y
+              quality gates. Llega con el grain y las dimensiones escritas; sin esa
+              decisión, SCD2 solo duplica la confusión.
+            </p>
+            <div class="callout callout--exam">
+              <div class="callout__icon" aria-hidden="true">DP</div>
+              <div>
+                <p class="callout__title">Antes de cerrar, responde en voz alta</p>
+                <p>
+                  “¿Qué cuatro cosas convierten una tabla en gold de verdad?” Si tu
+                  respuesta menciona grain, dimensiones conformadas, pruebas de
+                  reconciliación y layout/operación, estás listo para seguir.
+                </p>
+              </div>
+            </div>
+
+            <div class="hero-actions">
+              <a class="btn btn--primary" href="../lessons/dia-09-modelado-lakehouse.html">
+                Volver a la lección
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+              </a>
+              <a class="btn btn--ghost" href="../exercises/dia-09-ejercicios.html">Repetir el laboratorio</a>
+            </div>
+          </section>
+
+          <section class="section" id="referencias">
+            <div class="section-head">
+              <span class="section-index">07</span>
+              <h2>Referencias</h2>
+            </div>
+            <p><strong>Docs verificadas:</strong> 2026-12-11.</p>
+            <ul>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/onelake/onelake-medallion-lakehouse-architecture" target="_blank" rel="noopener noreferrer">Implement Medallion Lakehouse Architecture in Fabric</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/lakehouse-overview" target="_blank" rel="noopener noreferrer">What is a lakehouse?</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/lakehouse-schemas" target="_blank" rel="noopener noreferrer">Lakehouse schemas</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/fundamentals/decision-guide-lakehouse-warehouse" target="_blank" rel="noopener noreferrer">Warehouse and lakehouse: a decision guide</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/fundamentals/table-maintenance-optimization" target="_blank" rel="noopener noreferrer">Cross-workload table maintenance and optimization</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/tune-file-size" target="_blank" rel="noopener noreferrer">Tune file size</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/table-compaction" target="_blank" rel="noopener noreferrer">Table compaction</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/liquid-clustering" target="_blank" rel="noopener noreferrer">Liquid clustering</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/delta-lake-partitioning" target="_blank" rel="noopener noreferrer">Partitioning for Delta tables</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/delta-optimization-and-v-order" target="_blank" rel="noopener noreferrer">Optimize Delta tables with V-Order</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/delta-lake-file-skipping" target="_blank" rel="noopener noreferrer">File skipping for Delta tables</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/delta-lake-vacuum" target="_blank" rel="noopener noreferrer">VACUUM Delta tables</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/delta-lake-time-travel" target="_blank" rel="noopener noreferrer">Time travel for Delta tables</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/delta-lake-change-data-feed" target="_blank" rel="noopener noreferrer">Change data feed for Delta tables</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/dp-700" target="_blank" rel="noopener noreferrer">DP-700 study guide</a></li>
+            </ul>
+          </section>
+
+          <nav class="lesson-nav" aria-label="Navegación">
+            <a href="../exercises/dia-09-ejercicios.html">
+              <span class="lesson-nav__dir">Anterior</span>
+              <span class="lesson-nav__title">Laboratorio del Día 09</span>
+            </a>
+            <a href="../index.html#recorrido">
+              <span class="lesson-nav__dir">Siguiente</span>
+              <span class="lesson-nav__title">Próximamente · Día 10</span>
+            </a>
+          </nav>
+
+          <footer class="site-footer">
+            <span>RetailOps 360 · Microsoft Fabric Master Course · <span data-year>2026</span></span>
+            <div class="site-footer__links">
+              <a href="../lessons/dia-09-modelado-lakehouse.html">Lección</a>
+              <a href="../exercises/dia-09-ejercicios.html">Laboratorio</a>
+              <a href="../index.html">Portada</a>
+            </div>
+          </footer>
+        </article>
+
+        <aside class="toc" aria-label="En esta solución">
+          <p class="toc__label">En esta solución</p>
+          <ul>
+            <li><a href="#enfoque">Cómo se aborda</a></li>
+            <li><a href="#m1">01 · Tres capas</a></li>
+            <li><a href="#m2">02 · Revenue duplicado</a></li>
+            <li><a href="#m3">03 · 38.000 archivos</a></li>
+            <li><a href="#rubrica">Rúbrica</a></li>
+            <li><a href="#cierre">Qué sigue</a></li>
+            <li><a href="#referencias">Referencias</a></li>
+          </ul>
+          <a class="toc__back" href="#contenido">Volver arriba ↑</a>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <script src="../assets/course.js"></script>
+</body>
+</html>
