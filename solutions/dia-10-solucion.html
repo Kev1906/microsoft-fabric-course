@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Día 10 · Solución y rúbrica · PySpark de producción · RetailOps 360</title>
+  <meta name="description" content="Solución razonada y rúbrica senior del Día 10: staging deduplicado, MERGE idempotente, ledger de lote, SCD2, datos tardíos con restatement, cuarentena, quality gates, evolución de schema y análisis de incidente de cierre de mes.">
+  <link rel="stylesheet" href="../assets/course.css">
+  <script>
+    try {
+      var t = localStorage.getItem("fabric-theme");
+      if (t) document.documentElement.dataset.theme = t;
+      else if (matchMedia("(prefers-color-scheme: dark)").matches) {
+        document.documentElement.dataset.theme = "dark";
+      }
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+  <div class="reading-progress" id="readingProgress" aria-hidden="true"></div>
+
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="../index.html">
+        <span class="brand-mark">R3</span>
+        <span>
+          <strong>RetailOps 360</strong>
+          <small>Fabric Master Course</small>
+        </span>
+      </a>
+
+      <nav class="side-nav" aria-label="Navegación del curso">
+        <p class="nav-label">Curso</p>
+        <a class="side-link" href="../index.html">Portada del curso</a>
+
+        <p class="nav-label">Fase 0 · Completada</p>
+        <span class="side-link is-complete">Días 01–03 · Fundamentos</span>
+
+        <p class="nav-label">Fase 1 · Ingesta</p>
+        <a class="side-link" href="../lessons/dia-04-data-factory-pipelines-i.html">Día 04 · Pipelines I</a>
+        <a class="side-link" href="../lessons/dia-05-ingesta-incremental.html">Día 05 · Ingesta incremental</a>
+        <a class="side-link" href="../lessons/dia-06-dataflow-gen2.html">Día 06 · Dataflow Gen2</a>
+        <a class="side-link" href="../lessons/dia-07-spark-notebooks-entornos.html">Día 07 · Spark y entornos</a>
+        <a class="side-link" href="../lessons/dia-08-orquestacion-senior.html">Día 08 · Orquestación senior</a>
+
+        <p class="nav-label">Fase 2 · Transformación</p>
+        <a class="side-link" href="../lessons/dia-09-modelado-lakehouse.html">Día 09 · Modelado en lakehouse</a>
+        <a class="side-link" href="../lessons/dia-10-pyspark-produccion.html">Día 10 · PySpark de producción</a>
+        <a class="side-link side-link--sub" href="../lessons/dia-10-pyspark-produccion.html">Lección</a>
+        <a class="side-link side-link--sub" href="../exercises/dia-10-ejercicios.html">Laboratorio</a>
+        <a class="side-link side-link--sub is-active" href="dia-10-solucion.html" aria-current="page">Solución</a>
+        <a class="side-link" href="../lessons/dia-11-performance-spark.html">Día 11 · Performance Spark</a>
+        <a class="side-link is-locked" href="#" aria-disabled="true" tabindex="-1">Día 12 · Warehouse</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <p class="sidebar-note">Solo después de intentarlo. El valor está en comparar el razonamiento, no en copiar el MERGE.</p>
+        <button class="theme-toggle" type="button" aria-label="Cambiar tema" aria-pressed="false">
+          <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+          <span class="theme-toggle__label">Oscuro</span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="main" id="contenido">
+      <div class="topbar">
+        <div class="crumbs">
+          <span>Fase 2</span><span aria-hidden="true">/</span><span>Día 10</span><span aria-hidden="true">/</span><strong>Solución</strong>
+        </div>
+        <div class="topbar-meta">
+          <span class="read-time">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            30–40 min
+          </span>
+          <button class="theme-toggle" type="button" aria-label="Cambiar tema" aria-pressed="false">
+            <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+            <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+            <span class="theme-toggle__label">Oscuro</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="page-grid">
+        <article class="article">
+          <header class="hero">
+            <div class="hero-ornament" aria-hidden="true">S10</div>
+            <ul class="eyebrow">
+              <li class="chip chip--accent">Día 10 · Solución</li>
+              <li class="chip">Rúbrica senior</li>
+              <li class="chip chip--soft">Después de intentarlo</li>
+            </ul>
+            <h1>La solución no es “usar MERGE”. <em>Es saber qué pasa en la segunda ejecución.</em></h1>
+            <p class="lede">
+              Hay muchas formas válidas de construir este pipeline. Lo que separa una
+              respuesta junior de una Staff es demostrar con evidencia que un reintento
+              no cambia el estado, que la historia se conserva sin duplicar versiones
+              current, que lo tardío entra por la fecha correcta y que un gate impide
+              publicar un número incorrecto.
+            </p>
+
+            <div class="tldr">
+              <p class="tldr__label">Cómo leer esta página</p>
+              <p><strong>No copies.</strong> Compara. Pregúntate qué riesgo viste tú que aquí falta y qué supuesto tuyo no sobreviviría a un archivo corregido o a un cambio de schema.</p>
+              <p><strong>Calibra.</strong> La rúbrica es 0–3 por criterio. Un 2 sólido es bueno; no necesitas 3 en todo para avanzar.</p>
+              <p><strong>Anota.</strong> Guarda una decisión que cambiarías después de leer. Ese es el aprendizaje real.</p>
+            </div>
+          </header>
+
+          <section class="section" id="enfoque">
+            <div class="section-head">
+              <span class="section-index">01</span>
+              <h2>Cómo aborda esto un Staff Engineer</h2>
+            </div>
+            <p>
+              Antes de las respuestas concretas, este es el orden mental que uso.
+              Sirve para cualquier pipeline de producción, no solo para RetailOps.
+            </p>
+            <ol class="rail">
+              <li>
+                <span class="rail__dot">1</span>
+                <span class="rail__title">Define el estado correcto y la clave</span>
+                <span class="rail__body">Antes de escribir, sé qué representa una fila, cuál es su clave y qué significa “el mismo estado” después de un rerun. Sin eso, “idempotente” es una palabra vacía.</span>
+              </li>
+              <li>
+                <span class="rail__dot">2</span>
+                <span class="rail__title">Asume que el origen viene sucio</span>
+                <span class="rail__body">Staging con tipos, regla de desempate y unicidad. Inválidos a cuarentena con motivo y lote. El MERGE solo debe recibir una fila por clave.</span>
+              </li>
+              <li>
+                <span class="rail__dot">3</span>
+                <span class="rail__title">Separa corrección, historia y latencia</span>
+                <span class="rail__body">El hecho se actualiza por su grain; la dimensión versiona solo atributos rastreados; lo tardío se reprocesa por fecha de evento. Son tres decisiones distintas.</span>
+              </li>
+              <li>
+                <span class="rail__dot">4</span>
+                <span class="rail__title">Haz que el sistema se defienda</span>
+                <span class="rail__body">Gates de unicidad, integridad referencial, SCD2 current y reconciliación. Si falla, el run falla y no se publica. El ledger y la evidencia existen para explicar qué pasó.</span>
+              </li>
+              <li>
+                <span class="rail__dot">5</span>
+                <span class="rail__title">Trata el schema y los borrados como contrato</span>
+                <span class="rail__body">Evolución aditiva controlada y comunicada; rename/drop con column mapping y plan; deletes con CDC o snapshot. Nada de <code>overwriteSchema</code> por comodidad.</span>
+              </li>
+            </ol>
+          </section>
+
+          <section class="section" id="m1">
+            <div class="section-head">
+              <span class="section-index">02</span>
+              <h2>Misión 01 · El cierre que se duplicó a las 02:00</h2>
+            </div>
+
+            <h3>Cómo lo abordaría</h3>
+            <p>
+              Primero escribo el contrato de claves y la política de dedup. Después
+              construyo el staging con cuarentena, hago el MERGE del hecho, construyo
+              SCD2 y cierro con gates y evidencia de doble ejecución. El ledger no es
+              un adorno: me dice si el lote ya se completó y con qué checksum.
+            </p>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Tabla</th><th scope="col">Grain / contrato</th><th scope="col">Prueba de éxito</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row"><code>silver.sales_clean</code></th><td>Una fila por <code>sale_id + line_id</code>, dedup determinista.</td><td>Duplicados por clave = 0; rerun no cambia conteo ni suma.</td></tr>
+                  <tr><th scope="row"><code>silver.sales_quarantine</code></th><td>Una fila inválida por lote/clave/regla con motivo.</td><td>Inválidos + válidos = filas de bronze del lote; rerun no la duplica.</td></tr>
+                  <tr><th scope="row"><code>gold.dim_customer</code></th><td>Una fila por versión; una current por <code>customer_id</code>.</td><td>Current > 1 por clave = 0; cambio real crea versión; mismo hash no crea nada.</td></tr>
+                  <tr><th scope="row"><code>gold.fact_sales</code></th><td>Una fila por <code>sale_id + line_id</code>; apunta a la versión vigente al evento.</td><td>Reconciliación contra silver; integridad referencial = 0 huérfanos.</td></tr>
+                  <tr><th scope="row"><code>control.load_log</code></th><td>Una fila por <code>source + batch_id</code> con estado y checksum.</td><td>Reintento no duplica el registro; cambio de archivo es lote nuevo.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">Artefacto · cuarentena idempotente por lote</span>
+              </div>
+              <pre><code>from delta.tables import DeltaTable
+from pyspark.sql import functions as F
+
+<span class="tok-com"># La cuarentena también debe tolerar el rerun: misma clave de lote no crece.</span>
+q = (
+    invalid
+    .withColumn(<span class="tok-str">"_quarantine_key"</span>, F.sha2(F.concat_ws(<span class="tok-str">"|"</span>,
+        F.coalesce(F.col(<span class="tok-str">"_batch_id"</span>), F.lit(<span class="tok-str">""</span>)),
+        F.coalesce(F.col(<span class="tok-str">"sale_id"</span>), F.lit(<span class="tok-str">""</span>)),
+        F.coalesce(F.col(<span class="tok-str">"line_id"</span>).cast(<span class="tok-str">"string"</span>), F.lit(<span class="tok-str">""</span>)),
+        F.col(<span class="tok-str">"reason"</span>)), 256))
+    .withColumn(<span class="tok-str">"detected_at"</span>, F.current_timestamp())
+)
+
+<span class="tok-key">if not</span> spark.catalog.tableExists(<span class="tok-str">"silver.sales_quarantine"</span>):
+    q.write.format(<span class="tok-str">"delta"</span>).saveAsTable(<span class="tok-str">"silver.sales_quarantine"</span>)
+<span class="tok-key">else</span>:
+    (DeltaTable.forName(spark, <span class="tok-str">"silver.sales_quarantine"</span>).alias(<span class="tok-str">"t"</span>)
+        .merge(q.alias(<span class="tok-str">"s"</span>), <span class="tok-str">"t._quarantine_key = s._quarantine_key"</span>)
+        .whenMatchedUpdateAll()
+        .whenNotMatchedInsertAll()
+        .execute())</code></pre>
+            </div>
+
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">Artefacto · ledger y gate de publicación</span>
+              </div>
+              <pre><code>from pyspark.sql import functions as F
+
+staging_count = staging.count()
+bronze_count = raw.count()
+quarantine_count = invalid.count()
+
+<span class="tok-com"># Gate 1: lo que sale de bronze se explica entre válidos y cuarentena.</span>
+<span class="tok-key">if</span> staging_count + quarantine_count != bronze_count:
+    <span class="tok-key">raise</span> ValueError(
+        f<span class="tok-str">"Cuadre fallido: bronze={bronze_count}, staging={staging_count}, cuarentena={quarantine_count}"</span>)
+
+<span class="tok-com"># Gate 2: el staging es único por clave del grain antes de MERGE.</span>
+dup_keys = staging.groupBy(<span class="tok-str">"sale_id"</span>, <span class="tok-str">"line_id"</span>).count().filter(<span class="tok-str">"count &gt; 1"</span>).count()
+<span class="tok-key">if</span> dup_keys:
+    <span class="tok-key">raise</span> ValueError(f<span class="tok-str">"Staging con {dup_keys} claves duplicadas"</span>)
+
+<span class="tok-com"># Gate 3: reconciliación de suma y conteo del hecho contra silver.</span>
+recon = spark.sql(<span class="tok-str">"""
+SELECT
+  (SELECT COUNT(*) FROM gold.fact_sales) AS gold_rows,
+  (SELECT COUNT(*) FROM silver.sales_clean) AS silver_rows,
+  (SELECT ROUND(SUM(amount), 2) FROM gold.fact_sales) AS gold_sum,
+  (SELECT ROUND(SUM(amount), 2) FROM silver.sales_clean) AS silver_sum
+"""</span>).first()
+
+<span class="tok-key">if</span> recon[<span class="tok-str">"gold_rows"</span>] != recon[<span class="tok-str">"silver_rows"</span>] or abs((recon[<span class="tok-str">"gold_sum"</span>] or 0) - (recon[<span class="tok-str">"silver_sum"</span>] or 0)) &gt; 0.01:
+    <span class="tok-key">raise</span> ValueError(f<span class="tok-str">"Reconciliación fallida: {recon}"</span>)
+
+<span class="tok-com"># Ledger: solo se marca completed si los gates pasaron.</span>
+spark.sql(f<span class="tok-str">"""
+MERGE INTO control.load_log AS l
+USING (SELECT '{batch_id}' AS batch_id, 'sales' AS source,
+              {staging_count} AS rows_written, '{checksum}' AS checksum,
+              'completed' AS status, current_timestamp() AS completed_at) AS s
+ON l.source = s.source AND l.batch_id = s.batch_id
+WHEN MATCHED THEN UPDATE SET *
+WHEN NOT MATCHED THEN INSERT *
+"""</span>)</code></pre>
+            </div>
+
+            <h3>SCD2: cómo se demuestra que es correcto</h3>
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">Artefacto · lookup de versión vigente al evento</span>
+              </div>
+              <pre><code><span class="tok-com">-- El hecho apunta a la versión válida en la fecha/hora del evento.</span>
+<span class="tok-key">SELECT</span>
+  f.sale_id,
+  f.line_id,
+  f.sale_ts,
+  c.customer_sk,
+  c.segment
+<span class="tok-key">FROM</span> silver.sales_enriched f
+<span class="tok-key">JOIN</span> gold.dim_customer c
+  <span class="tok-key">ON</span> c.customer_id = f.customer_id
+ <span class="tok-key">AND</span> f.sale_ts &gt;= c.valid_from
+ <span class="tok-key">AND</span> (c.valid_to <span class="tok-key">IS NULL OR</span> f.sale_ts &lt; c.valid_to);</code></pre>
+            </div>
+            <p>
+              Y los gates de dimensión:
+            </p>
+            <ul>
+              <li><code>COUNT(*)</code> de claves con más de una versión <code>is_current = true</code> debe ser 0.</li>
+              <li>No debe existir una versión expirada sin una versión posterior que la reemplace (para entidades activas).</li>
+              <li>Reprocesar el mismo lote con el mismo hash no debe crear una nueva versión.</li>
+              <li>Un cambio de atributo rastreado debe crear exactamente una versión nueva y expirar la anterior.</li>
+            </ul>
+
+            <h3>Lo que no haría</h3>
+            <ul>
+              <li>Usar <code>CREATE OR REPLACE TABLE</code> de la dimensión cada noche: perdería historia o la reconstruiría mal.</li>
+              <li>Hacer MERGE con el DataFrame crudo de bronze: con una clave repetida, el resultado no es confiable.</li>
+              <li>Filtrar ventas por <code>sale_date = current_date()</code>.</li>
+              <li>Generar <code>customer_sk</code> con una expresión no determinista que cambia en cada reproceso.</li>
+              <li>Imprimir las filas inválidas y seguir publicando.</li>
+              <li>Usar <code>overwriteSchema</code> para “arreglar” un cambio de origen.</li>
+            </ul>
+
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">Señales de un 3/3 en esta misión</p>
+                <p>
+                  Contrato escrito; rerun con conteo y suma idénticos; cuarentena con
+                  motivo y sin duplicarse en el reintento; una sola versión current por
+                  cliente; hecho apuntando a la versión vigente al evento; gates que
+                  fallan el run; evidencia de un gate fallido a propósito.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="m2">
+            <div class="section-head">
+              <span class="section-index">03</span>
+              <h2>Misión 02 · La devolución que llegó tarde</h2>
+            </div>
+
+            <h3>Cómo lo abordaría</h3>
+            <p>
+              Primero acuerdo la política de latencia con el negocio. Después trato
+              el archivo tardío como un evento con fecha propia: recupero las fechas
+              afectadas desde bronze, reproceso silver y recalculo solo esas fechas en
+              gold. El restatement se registra como un hecho auditable; el schema nuevo
+              se prueba en dev y se decide si entra en gold o solo en silver.
+            </p>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Decisión</th><th scope="col">Propuesta razonada</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">Ventana de latencia</th><td>Ejemplo: aceptar automáticamente hasta 3 días de latencia para ventas y devoluciones. Dentro: reproceso automático y restatement registrado. Fuera: cuarentena/revisión con aprobación de negocio y reproceso excepcional documentado.</td></tr>
+                  <tr><th scope="row">Fecha de evento vs proceso</th><td>El hecho y el agregado se calculan por fecha de evento. La fecha de proceso queda como metadato (<code>_ingested_at</code>/<code>processed_at</code>) y no decide el día del reporte.</td></tr>
+                  <tr><th scope="row">Reproceso</th><td>Tomar las fechas de evento del lote tardío; reprocesar silver desde bronze; recalcular <code>gold.sales_daily</code> para esas fechas con <code>MERGE</code> por <code>sale_date + store_id</code> o <code>replaceWhere</code> por rango de fechas.</td></tr>
+                  <tr><th scope="row">Restatement</th><td>Registrar <code>sale_date</code>, valor anterior, valor nuevo, delta, <code>batch_id</code>, razón, aprobación y timestamp en <code>control.restatements</code> o en el ledger. Comunicar al consumidor.</td></tr>
+                  <tr><th scope="row">Schema nuevo</th><td>Evolución aditiva en silver con <code>mergeSchema</code> o <code>MERGE WITH SCHEMA EVOLUTION</code>. En gold: si el consumidor no usa <code>sales_channel</code>, no ampliar el contrato todavía; si lo va a usar, acordar la columna, probar en dev y comunicar. Nunca <code>overwriteSchema</code>.</td></tr>
+                  <tr><th scope="row">Gates</th><td>Cobertura: todas las fechas del lote tardío fueron reprocesadas y reconciliadas; schema: columnas esperadas presentes, nuevas columnas dentro de allowlist, sin cambios de tipo incompatibles.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">Artefacto · reproceso acotado con mergeSchema</span>
+              </div>
+              <pre><code>from delta.tables import DeltaTable
+from pyspark.sql import functions as F
+
+<span class="tok-com"># 1) Las fechas afectadas salen del lote, no de current_date().</span>
+affected_dates = [
+    r[<span class="tok-str">"sale_date"</span>]
+    <span class="tok-key">for</span> r <span class="tok-key">in</span> (late_batch.select(<span class="tok-str">"sale_date"</span>).distinct().collect())
+]
+<span class="tok-com"># Para volumen grande: guarda affected_dates en una tabla temporal y haz join/filtro por rango.</span>
+
+<span class="tok-com"># 2) Recalcular el agregado solo para esas fechas desde silver.</span>
+daily = (
+    spark.table(<span class="tok-str">"silver.sales_clean"</span>)
+    .filter(F.col(<span class="tok-str">"sale_date"</span>).isin(affected_dates))
+    .groupBy(<span class="tok-str">"sale_date"</span>, <span class="tok-str">"store_id"</span>)
+    .agg(
+        F.sum(<span class="tok-str">"amount"</span>).alias(<span class="tok-str">"revenue"</span>),
+        F.count(<span class="tok-str">"*"</span>).alias(<span class="tok-str">"line_count"</span>)
+    )
+    .withColumn(<span class="tok-str">"restated_at"</span>, F.current_timestamp())
+)
+
+<span class="tok-com"># 3) Upsert del agregado por su grain.</span>
+(DeltaTable.forName(spark, <span class="tok-str">"gold.sales_daily"</span>).alias(<span class="tok-str">"t"</span>)
+    .merge(daily.alias(<span class="tok-str">"s"</span>), <span class="tok-str">"t.sale_date = s.sale_date AND t.store_id = s.store_id"</span>)
+    .whenMatchedUpdateAll()
+    .whenNotMatchedInsertAll()
+    .execute())
+
+<span class="tok-com"># 4) Evidencia del restatement: delta contra la versión anterior de gold.sales_daily.</span>
+<span class="tok-com"># Usa time travel a la versión previa o una foto antes del reproceso.</span>
+
+<span class="tok-com"># 5) Evolución aditiva en silver, controlada y probada en dev primero.</span>
+(df_delta_tardío.write.format(<span class="tok-str">"delta"</span>)
+    .mode(<span class="tok-str">"append"</span>)
+    .option(<span class="tok-str">"mergeSchema"</span>, <span class="tok-str">"true"</span>)
+    .saveAsTable(<span class="tok-str">"silver.sales_clean_dev"</span>))</code></pre>
+            </div>
+
+            <h3>Lo que no haría</h3>
+            <ul>
+              <li>Sumar la devolución tardía al día de proceso: el reporte de ayer queda mal y el de hoy queda inflado.</li>
+              <li>Reprocesar tres años de historia por un archivo de dos días.</li>
+              <li>Activar <code>overwriteSchema</code> en la tabla publicada para que “pase” la columna nueva.</li>
+              <li>Añadir la columna nueva a gold sin saber si el modelo semántico o Direct Lake la toleran.</li>
+              <li>Ocultar el restatement al comité: un número que cambia sin explicación destruye confianza.</li>
+            </ul>
+
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">Señales de un 3/3 en esta misión</p>
+                <p>
+                  Política de latencia con dueño y fuera de ventana definido;
+                  reproceso acotado por fecha de evento; doble ejecución sin duplicar;
+                  restatement con delta y comunicación; schema aditivo probado en dev
+                  con impacto en consumidores documentado; gates de cobertura y schema.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="m3">
+            <div class="section-head">
+              <span class="section-index">04</span>
+              <h2>Misión 03 · El MERGE que infló el cierre de mes</h2>
+            </div>
+
+            <h3>Cómo lo abordaría</h3>
+            <p>
+              Primero contengo la publicación y preservo evidencia. Luego separo las
+              dos corrupciones: hechos duplicados por un staging no único y dimensión
+              con dos versiones current. Cuantifico con historial Delta/time travel,
+              CDF o reconciliación contra bronze/silver, corrijo con reproceso
+              controlado y cierro con un diseño preventivo y un runbook.
+            </p>
+
+            <h3>Línea de tiempo del incidente</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Hora</th><th scope="col">Evento</th><th scope="col">Evidencia a pedir</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">02:00</th><td>Inicia el pipeline de cierre.</td><td>Run ID, parámetros, versión de notebook y entorno.</td></tr>
+                  <tr><th scope="row">02:04</th><td>Timeout del clúster; el orquestador reintenta.</td><td>Log del pipeline y estado del primer intento.</td></tr>
+                  <tr><th scope="row">02:11</th><td>Falso verde: el reintento termina, pero el archivo corregido trae claves duplicadas.</td><td>Conteo de bronze vs staging, checksum del archivo, historial de <code>DESCRIBE HISTORY</code>.</td></tr>
+                  <tr><th scope="row">08:30</th><td>Llega archivo tardío con una columna nueva y alguien usa <code>overwriteSchema</code> en dev.</td><td>Diff de schema, versión de tabla, commit/PR.</td></tr>
+                  <tr><th scope="row">09:00</th><td>Comité ve revenue 18% arriba y 240 clientes con dos versiones current.</td><td>Reconciliación gold vs silver, consulta de versiones current.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>Contención y corrección</h3>
+            <ol>
+              <li><strong>Contener:</strong> pausar el trigger/schedule, impedir publicación en gold o redirigir lectores a una tabla de contingencia; no borrar tablas ni reducir retención; avisar a BI y al comité con el alcance preliminar.</li>
+              <li><strong>Diagnosticar hechos:</strong> comparar conteo y suma de <code>gold.fact_sales</code> contra <code>silver.sales_clean</code>; detectar claves con más de una fila. Revisar el historial Delta para identificar versiones afectadas y el lote culpable.</li>
+              <li><strong>Diagnosticar dimensión:</strong> contar versiones current por <code>customer_id</code>; distinguir duplicados reales (mismo cambio insertado dos veces) de historia legítima (cambios en fechas distintas). Revisar si el hash/versión se duplicó por un reintento.</li>
+              <li><strong>Corregir:</strong> reconstruir hechos afectados desde silver/bronze con MERGE desde staging único (o reprocesar los lotes); en la dimensión, expirar/eliminar solo las versiones duplicadas y dejar una current por clave, preservando las versiones históricas válidas. Validar con gates antes de republicar.</li>
+              <li><strong>Reconciliar:</strong> confirmar suma y conteo gold vs silver, una current por clave y huérfanos = 0. Registrar el restatement con delta y comunicar el número corregido.</li>
+              <li><strong>Preservar evidencia:</strong> exportar o anotar las versiones consultadas; no depender de time travel si un <code>VACUUM</code> agresivo puede borrar archivos.</li>
+            </ol>
+
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">Artefacto · diagnóstico y corrección de la dimensión</span>
+              </div>
+              <pre><code><span class="tok-com">-- 1) Cuantificar el impacto en la dimensión.</span>
+<span class="tok-key">SELECT</span> customer_id, <span class="tok-key">COUNT</span>(*) <span class="tok-key">AS</span> current_versions
+<span class="tok-key">FROM</span> gold.dim_customer
+<span class="tok-key">WHERE</span> is_current = <span class="tok-key">TRUE</span>
+<span class="tok-key">GROUP BY</span> customer_id
+<span class="tok-key">HAVING COUNT</span>(*) &gt; 1;
+
+<span class="tok-com">-- 2) Ver qué cambió entre versiones de la tabla (investigación, no corrección).</span>
+<span class="tok-key">DESCRIBE HISTORY</span> gold.dim_customer;
+<span class="tok-key">SELECT</span> * <span class="tok-key">FROM</span> gold.dim_customer <span class="tok-key">VERSION AS OF</span> 42;
+
+<span class="tok-com">-- 3) Los duplicados de un mismo cambio suelen compartir customer_id,
+--    valid_from y row_hash; conserva una sola versión current y expira/elimina las repetidas.
+--    No elimines versiones históricas legítimas con fechas distintas.</span>
+
+<span class="tok-com">-- 4) Gate obligatorio antes de publicar.</span>
+<span class="tok-key">SELECT COUNT</span>(*) <span class="tok-key">AS</span> bad_customers
+<span class="tok-key">FROM</span> (
+  <span class="tok-key">SELECT</span> customer_id
+  <span class="tok-key">FROM</span> gold.dim_customer
+  <span class="tok-key">WHERE</span> is_current = <span class="tok-key">TRUE</span>
+  <span class="tok-key">GROUP BY</span> customer_id
+  <span class="tok-key">HAVING COUNT</span>(*) &gt; 1
+);</code></pre>
+            </div>
+
+            <h3>Prevención y trade-offs</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Control</th><th scope="col">Qué previene</th><th scope="col">Costo / consideración</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">Staging único por clave</th><td>MERGE con claves repetidas y fan-out.</td><td>Una pasada más de dedup/shuffle; barato comparado con el incidente.</td></tr>
+                  <tr><th scope="row">Ledger con estado y checksum</th><td>Reintentos ciegos y lotes marcados completos antes de tiempo.</td><td>Pequeña tabla de control; hay que escribirla al final y coordinar concurrencia.</td></tr>
+                  <tr><th scope="row">Gates de unicidad/reconciliación</th><td>Publicar hechos duplicados o dimensiones con current múltiple.</td><td>Consultas extra por ejecución; pueden añadir latencia, pero bloquean incidentes.</td></tr>
+                  <tr><th scope="row">CDF para auditoría</th><td>No poder reconstruir qué filas cambiaron y cuándo.</td><td>Almacenamiento extra en <code>_change_data</code>; retención ligada a <code>VACUUM</code>.</td></tr>
+                  <tr><th scope="row">Low shuffle merge</th><td>Reescritura costosa de filas no modificadas.</td><td>Habilitado por defecto en Fabric; puede generar más archivos de salida; compactar con criterio.</td></tr>
+                  <tr><th scope="row">Contrato de schema con allowlist</th><td>Deriva silenciosa y <code>overwriteSchema</code> de emergencia.</td><td>Más coordinación con equipos; cambios aditivos requieren revisión.</td></tr>
+                  <tr><th scope="row">Columna nueva <code>sales_channel</code></th><td>Pérdida de información del canal o ruptura de consumidores.</td><td>Evolución aditiva y comunicación; en gold solo si el consumidor la necesita.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="callout callout--warn">
+              <div class="callout__icon" aria-hidden="true">!</div>
+              <div>
+                <p class="callout__title">Comunicación al comité (modelo breve)</p>
+                <p>
+                  “El revenue del cierre está sobreestimado porque un reintento
+                  procesó un archivo con claves duplicadas y actualizó hechos sin un
+                  staging único; además, 240 clientes quedaron con dos versiones
+                  current. El alcance estimado es X filas / Y revenue (medido contra
+                  silver a las HH:MM). Estamos reponiendo hechos y dimensión desde
+                  silver/bronze, con reconciliación y gate obligatorio antes de
+                  republicar. El número corregido se publica a las HH:MM con registro
+                  de restatement. Prevención: staging único, ledger con checksum,
+                  gates de unicidad/reconciliación y alertas de cuarentena.”
+                </p>
+              </div>
+            </div>
+
+            <h3>Runbook y métricas</h3>
+            <ol>
+              <li><strong>Detectar:</strong> alerta por delta de reconciliación &gt; 0,01, claves duplicadas en staging &gt; 0 o clientes con current &gt; 1.</li>
+              <li><strong>Contener:</strong> pausar publicación y avisar; no borrar evidencia.</li>
+              <li><strong>Diagnosticar:</strong> historial Delta, ledger, comparación gold vs silver, time travel/CDF.</li>
+              <li><strong>Reparar:</strong> reproceso desde staging único y corrección controlada de SCD2.</li>
+              <li><strong>Validar:</strong> gates de reconciliación, unicidad, integridad referencial y current única.</li>
+              <li><strong>Comunicar:</strong> restatement con delta, causa, corrección y prevención.</li>
+              <li><strong>Prevenir:</strong> gates en pipeline, alertas y revisión semanal de tendencia de cuarentena.</li>
+            </ol>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Métrica</th><th scope="col">Umbral sugerido</th><th scope="col">Acción</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">Claves duplicadas en staging</th><td>&gt; 0</td><td>Bloquear MERGE y fallar el run; investigar archivo/origen.</td></tr>
+                  <tr><th scope="row">Clientes con más de una versión current</th><td>&gt; 0</td><td>Bloquear publicación y correr reparación controlada.</td></tr>
+                  <tr><th scope="row">Delta de reconciliación gold vs silver</th><td>abs &gt; 0,01</td><td>Fallar el run y alertar; no publicar.</td></tr>
+                  <tr><th scope="row">Filas en cuarentena por lote</th><td>&gt; 0,5% de filas o crecimiento anómalo</td><td>Revisar causa raíz con la fuente y abrir ticket.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>Lo que no haría</h3>
+            <ul>
+              <li>Borrar y recargar toda la historia sin preservar evidencia ni avisar a BI.</li>
+              <li>Ejecutar <code>VACUUM</code> con retención corta durante la investigación.</li>
+              <li>Eliminar todas las versiones históricas de los 240 clientes: habría historia legítima entre ellas.</li>
+              <li>Presentar “18%” como impacto exacto en revenue sin separar filas afectadas y medir contra silver.</li>
+              <li>Proponer “subir memoria” o “reintentar” como prevención.</li>
+              <li>Ocultar el incidente o publicar la corrección sin restatement.</li>
+            </ul>
+
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">Señales de un 3/3 en esta misión</p>
+                <p>
+                  Línea de tiempo con evidencia, contención sin destruir datos,
+                  diagnóstico separado de hechos y dimensión, corrección preservando
+                  historia válida, reconciliación y gate antes de republicar,
+                  comunicación clara, prevención con ledger/gates/allowlist y métricas
+                  con umbral.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="rubrica">
+            <div class="section-head">
+              <span class="section-index">05</span>
+              <h2>Rúbrica senior</h2>
+            </div>
+            <p>
+              Seis criterios, 0–3 cada uno. El curso considera aprobado un promedio
+              ≥ 2,5 y ningún criterio en 0. No es una nota escolar: es una
+              calibración para saber qué reforzar antes del Día 11.
+            </p>
+
+            <div class="rubric">
+              <div class="rubric__row rubric__row--head">
+                <span>Criterio</span><span>Puntos</span><span>Qué mira un Staff</span>
+              </div>
+              <div class="rubric__row">
+                <span>Corrección técnica</span><span class="rubric__score">0–3</span><span>Staging único, MERGE idempotente, SCD2 con una current por clave, tardíos en la fecha correcta.</span>
+              </div>
+              <div class="rubric__row">
+                <span>Trade-offs</span><span class="rubric__score">0–3</span><span>Compara MERGE vs replaceWhere vs append+dedup, SCD1 vs SCD2, CDF, low shuffle merge y evolución de schema.</span>
+              </div>
+              <div class="rubric__row">
+                <span>Operación</span><span class="rubric__score">0–3</span><span>Ledger, gates, cuarentena con dueño y retención, rerun, contención con time travel/RESTORE y runbook.</span>
+              </div>
+              <div class="rubric__row">
+                <span>Costo y performance</span><span class="rubric__score">0–3</span><span>Reconoce el costo de MERGE, reproceso acotado, CDF y compactación; mide o explicita supuestos.</span>
+              </div>
+              <div class="rubric__row">
+                <span>Seguridad y gobierno</span><span class="rubric__score">0–3</span><span>Datos mínimos, schema como contrato, allowlist, retención compatible con auditoría y comunicación del restatement.</span>
+              </div>
+              <div class="rubric__row">
+                <span>Comunicación</span><span class="rubric__score">0–3</span><span>Explica en 90 segundos por qué el rerun no cambia el número, cómo se mantiene la historia y qué se comunica al negocio.</span>
+              </div>
+            </div>
+
+            <div class="score-scale">
+              <div class="score score--top">
+                <strong>2.5–3.0</strong>
+                <span>Staff: operable y defendible. Ningún criterio en 0.</span>
+              </div>
+              <div class="score">
+                <strong>2.0–2.4</strong>
+                <span>Sólido: funciona, pero falta un trade-off o una métrica.</span>
+              </div>
+              <div class="score">
+                <strong>1.0–1.9</strong>
+                <span>Junior: el camino feliz funciona; la operación queda para después.</span>
+              </div>
+              <div class="score score--low">
+                <strong>0–0.9</strong>
+                <span>Rehacer: no hay idempotencia, gate ni evidencia.</span>
+              </div>
+            </div>
+
+            <h3>Qué mide cada misión</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Misión</th><th scope="col">Foco principal</th><th scope="col">Señal de 3/3</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">01 · Cierre duplicado</th><td>Staging, MERGE, SCD2, ledger y gates.</td><td>Rerun idéntico, una current por clave, cuarentena con motivo, gate fallido a propósito.</td></tr>
+                  <tr><th scope="row">02 · Devolución tardía</th><td>Política de latencia, restatement y schema.</td><td>Día correcto, doble ejecución estable, restatement registrado, evolución aditiva probada en dev.</td></tr>
+                  <tr><th scope="row">03 · Cierre inflado</th><td>Incidente, contención, corrección y prevención.</td><td>Línea de tiempo, alcance medido/estimado con supuestos, historia preservada, runbook y métricas.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="callout callout--staff">
+              <div class="callout__icon" aria-hidden="true">★</div>
+              <div>
+                <p class="callout__title">Las cinco señales de una respuesta Staff</p>
+                <p>
+                  1) Idempotencia demostrada, no afirmada. 2) SCD2 correcto y probado.
+                  3) Tardíos con política y restatement. 4) Gates que fallan el run y
+                  cuarentena con dueño. 5) Schema como contrato y corrección de
+                  incidente sin destruir evidencia. Si falta una, todavía hay margen.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="cierre">
+            <div class="section-head">
+              <span class="section-index">06</span>
+              <h2>Qué sigue</h2>
+            </div>
+            <p>
+              El Día 11 entra en performance Spark: del plan al costo. Llegas con un
+              job correcto e idempotente; ahora vas a leer su plan, medir duración,
+              shuffle, spill y skew, evaluar Native Execution Engine, layout y V-Order
+              con evidencia. Sin corrección previa, optimizar solo acelera un número
+              equivocado.
+            </p>
+            <div class="callout callout--exam">
+              <div class="callout__icon" aria-hidden="true">DP</div>
+              <div>
+                <p class="callout__title">Antes de cerrar, responde en voz alta</p>
+                <p>
+                  “¿Qué diferencia hay entre deduplicar, ser idempotente y manejar un
+                  dato tardío?” Si tu respuesta menciona staging con regla determinista,
+                  MERGE/ledger sobre clave de grain y reproceso por fecha de evento con
+                  reconciliación, estás listo para seguir.
+                </p>
+              </div>
+            </div>
+
+            <div class="hero-actions">
+              <a class="btn btn--primary" href="../lessons/dia-10-pyspark-produccion.html">
+                Volver a la lección
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+              </a>
+              <a class="btn btn--ghost" href="../exercises/dia-10-ejercicios.html">Repetir el laboratorio</a>
+            </div>
+          </section>
+
+          <section class="section" id="referencias">
+            <div class="section-head">
+              <span class="section-index">07</span>
+              <h2>Referencias</h2>
+            </div>
+            <p><strong>Docs verificadas:</strong> 2026-12-14.</p>
+            <ul>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/low-shuffle-merge" target="_blank" rel="noopener noreferrer">Low shuffle merge optimization on Delta tables</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/delta-lake-schema-evolution" target="_blank" rel="noopener noreferrer">Schema evolution for Delta tables</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/delta-lake-change-data-feed" target="_blank" rel="noopener noreferrer">Use change data feed with Delta tables</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/delta-lake-time-travel" target="_blank" rel="noopener noreferrer">Query Delta tables with time travel</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/delta-lake-vacuum" target="_blank" rel="noopener noreferrer">VACUUM Delta tables</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/delta-lake-concurrency-control" target="_blank" rel="noopener noreferrer">Concurrency control for Delta tables</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-warehouse/dimensional-modeling-dimension-tables" target="_blank" rel="noopener noreferrer">Modeling dimension tables in Warehouse</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-warehouse/dimensional-modeling-load-tables" target="_blank" rel="noopener noreferrer">Load tables in a dimensional model</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-factory/cdc-copy-job" target="_blank" rel="noopener noreferrer">Change data capture in Copy Job</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/dp-700" target="_blank" rel="noopener noreferrer">DP-700 study guide</a></li>
+            </ul>
+          </section>
+
+          <nav class="lesson-nav" aria-label="Navegación">
+            <a href="../exercises/dia-10-ejercicios.html">
+              <span class="lesson-nav__dir">Anterior</span>
+              <span class="lesson-nav__title">Laboratorio del Día 10</span>
+            </a>
+            <a href="../lessons/dia-11-performance-spark.html">
+              <span class="lesson-nav__dir">Siguiente</span>
+              <span class="lesson-nav__title">Lección del Día 11</span>
+            </a>
+          </nav>
+
+          <footer class="site-footer">
+            <span>RetailOps 360 · Microsoft Fabric Master Course · <span data-year>2026</span></span>
+            <div class="site-footer__links">
+              <a href="../lessons/dia-10-pyspark-produccion.html">Lección</a>
+              <a href="../exercises/dia-10-ejercicios.html">Laboratorio</a>
+              <a href="../index.html">Portada</a>
+            </div>
+          </footer>
+        </article>
+
+        <aside class="toc" aria-label="En esta solución">
+          <p class="toc__label">En esta solución</p>
+          <ul>
+            <li><a href="#enfoque">Cómo se aborda</a></li>
+            <li><a href="#m1">01 · Cierre duplicado</a></li>
+            <li><a href="#m2">02 · Devolución tardía</a></li>
+            <li><a href="#m3">03 · Cierre inflado</a></li>
+            <li><a href="#rubrica">Rúbrica</a></li>
+            <li><a href="#cierre">Qué sigue</a></li>
+            <li><a href="#referencias">Referencias</a></li>
+          </ul>
+          <a class="toc__back" href="#contenido">Volver arriba ↑</a>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <script src="../assets/course.js"></script>
+</body>
+</html>

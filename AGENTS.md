@@ -5,8 +5,8 @@
 > se está construyendo, cómo se enseña, qué reglas de plataforma aplican y en qué sesión
 > va el estudiante.
 >
-> **Última actualización:** 2026-12-11
-> **Documentación oficial verificada:** 2026-12-11 (Días 4–9)
+> **Última actualización:** 2026-12-14
+> **Documentación oficial verificada:** 2026-12-14 (Días 4–11)
 > **Curso creado:** 2026-11-09 · **Edición HTML canónica:** 2026-11-20
 
 ---
@@ -17,10 +17,10 @@
 |---|---|
 | Curso | Microsoft Fabric Master Course — Data Engineering Senior |
 | Sesiones | 24 (2.5–3 h cada una, 3 por semana ≈ 8 semanas) |
-| Día actual | **4 / 24 — material listo, sesión pendiente; Días 5, 6, 7, 8 y 9 publicados** |
-| Última sesión | 2026-12-11 — Días 1–3 completados en el cuaderno anterior; material de los Días 4, 5, 6, 7, 8 y 9 generado, sesiones pendientes |
-| Próxima acción | Dictar el Día 4 desde `lessons/dia-04-data-factory-pipelines-i.html`: recuperación → gancho → modelo mental → demo → laboratorio. Cerrar `pl_ingest_batch` y su evidencia; después dictar el Día 5 desde `lessons/dia-05-ingesta-incremental.html`, el Día 6 desde `lessons/dia-06-dataflow-gen2.html`, el Día 7 desde `lessons/dia-07-spark-notebooks-entornos.html`, el Día 8 desde `lessons/dia-08-orquestacion-senior.html` y el Día 9 desde `lessons/dia-09-modelado-lakehouse.html`. No avanzar al Día 10 hasta cerrar los seis entregables |
-| Entorno | Trial activo según el cuaderno anterior (F64, 60 días, ~2026-11-09, South Central US); `fabric-de-dev`, `lh_retailops` (bronze/silver/gold), `bronze.sales_raw`, `wh_retailops`, `df_customers`, `env_retailops_v1`, `nb_02_silver`, `pl_orchestrate` y `control.ingest_manifest` para el estado de los Días 5–9. **Verificar en la sesión 4** |
+| Día actual | **4 / 24 — material listo, sesión pendiente; Días 5, 6, 7, 8, 9, 10 y 11 publicados** |
+| Última sesión | 2026-12-14 — Días 1–3 completados en el cuaderno anterior; material de los Días 4, 5, 6, 7, 8, 9, 10 y 11 generado, sesiones pendientes |
+| Próxima acción | Dictar el Día 4 desde `lessons/dia-04-data-factory-pipelines-i.html`: recuperación → gancho → modelo mental → demo → laboratorio. Cerrar `pl_ingest_batch` y su evidencia; después dictar el Día 5 desde `lessons/dia-05-ingesta-incremental.html`, el Día 6 desde `lessons/dia-06-dataflow-gen2.html`, el Día 7 desde `lessons/dia-07-spark-notebooks-entornos.html`, el Día 8 desde `lessons/dia-08-orquestacion-senior.html`, el Día 9 desde `lessons/dia-09-modelado-lakehouse.html`, el Día 10 desde `lessons/dia-10-pyspark-produccion.html` y el Día 11 desde `lessons/dia-11-performance-spark.html`. No avanzar al Día 12 hasta cerrar los ocho entregables |
+| Entorno | Trial activo según el cuaderno anterior (F64, 60 días, ~2026-11-09, South Central US); `fabric-de-dev`, `lh_retailops` (bronze/silver/gold), `bronze.sales_raw`, `wh_retailops`, `df_customers`, `env_retailops_v1`, `nb_02_silver`, `pl_orchestrate` y `control.ingest_manifest` para el estado de los Días 5–9; `control.load_log`, `silver.sales_quarantine`, `gold.dim_customer` y `gold.fact_sales` para los Días 10–11. **Verificar en la sesión 4** |
 | Proyecto | **RetailOps 360** (batch + streaming + warehouse + BI + gobierno) |
 | Certificación | DP-700 **no agendada**. Es una consecuencia del curso, no un requisito |
 | Confianza global | — (se registrará después de cada sesión) |
@@ -29,8 +29,8 @@
 completados en el cuaderno anterior y no se regeneran. No dictar el Día 5 hasta
 cerrar el entregable del Día 4 (pipeline + evidencia + ADR), ni el Día 6 hasta
 cerrar el 5, ni el Día 7 hasta cerrar el 6, ni el Día 8 hasta cerrar el 7, ni el
-Día 9 hasta cerrar el 8; el material de los Días 5–9 ya está publicado para
-preparación.
+Día 9 hasta cerrar el 8, ni el Día 10 hasta cerrar el 9, ni el Día 11 hasta
+cerrar el 10; el material de los Días 5–11 ya está publicado para preparación.
 
 ---
 
@@ -484,13 +484,13 @@ Microsoft Fabric/
   `DP-700: Design → data store y dimensional model`
   **Entregable:** modelo de datos + DDL de silver/gold.
 
-- [ ] **Día 10 — PySpark de producción: dedup, SCD2 y datos tardíos.**
+- [ ] **Día 10 — PySpark de producción: dedup, SCD2 y datos tardíos.** *(material HTML listo; sesión pendiente)*
   Duplicados, faltantes, late-arriving data, SCD1/SCD2, `MERGE`, evolución de esquema,
   cuarentena y quality gates.
   `DP-700: Transform → duplicados, faltantes y tardíos`
   **Entregable:** pipeline silver/gold con SCD2 y cuarentena.
 
-- [ ] **Día 11 — Performance Spark: del plan al costo.**
+- [ ] **Día 11 — Performance Spark: del plan al costo.** *(material HTML listo; sesión pendiente)*
   AQE, joins, skew, shuffle, partitioning, caching, Native Execution Engine, V-Order
   (deshabilitado por defecto en workspaces nuevos), `OPTIMIZE`, `VACUUM`, liquid
   clustering, Spark Advisor y benchmark antes/después.
@@ -968,6 +968,7 @@ El curso se considera completado cuando:
 
 | Fecha | Cambio |
 |---|---|
+| 2026-12-14 | **Días 10 y 11 generados:** lección, laboratorio y solución HTML del Día 10 (PySpark de producción: dedup determinista, MERGE idempotente, ledger, SCD2, tardíos con restatement, cuarentena, quality gates y schema evolution) y del Día 11 (performance Spark: línea base, Spark UI/Advisor, plan, AQE, skew/shuffle, NEE, V-Order, liquid clustering, OPTIMIZE/VACUUM, costo y benchmark). Día 9 enlaza al Día 10; índice, README y progreso actualizados. El Día 4 sigue pendiente de sesión. |
 | 2026-12-11 | **Día 9 generado:** lección, laboratorio y solución HTML sobre medallion como contratos (bronze/silver/gold), grain, modelo dimensional, reconciliación, schemas, tamaño de archivo, liquid clustering, partición, V-Order, OPTIMIZE, VACUUM, time travel, CDF y materialized lake views. Día 8 enlaza al Día 9; índice y progreso actualizados. El Día 4 sigue pendiente de sesión. |
 | 2026-12-10 | **Día 8 generado:** lección, laboratorio y solución HTML sobre pipelines metadata-driven (Lookup, ForEach, If Condition, Invoke pipeline), schedules y event triggers, interval schedules y run conditions en Preview, concurrencia, retry selectivo, failure paths, idempotencia y alertas. Día 7 enlaza al Día 8; índice y progreso actualizados. El Día 4 sigue pendiente de sesión. |
 | 2026-12-10 | **Día 7 generado:** lección, laboratorio y solución HTML sobre Runtime 2.0 (Spark 4.1, Java 21, Python 3.13, Delta 4.2), parameter cell, identidad de ejecución, NotebookUtils, environments Full/Quick, pools y autoscale, schemas del lakehouse, high concurrency y Spark job definitions. Día 6 enlaza al Día 7; índice y progreso actualizados. El Día 4 sigue pendiente de sesión. |

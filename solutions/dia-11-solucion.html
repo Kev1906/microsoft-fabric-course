@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Día 11 · Solución y rúbrica · Performance Spark · RetailOps 360</title>
+  <meta name="description" content="Solución razonada y rúbrica senior del Día 11: línea base de Spark, diagnóstico con Spark UI/Advisor, AQE, skew y salting, Native Execution Engine, layout Delta, liquid clustering, V-Order, VACUUM, benchmark y guardrails de costo.">
+  <link rel="stylesheet" href="../assets/course.css">
+  <script>
+    try {
+      var t = localStorage.getItem("fabric-theme");
+      if (t) document.documentElement.dataset.theme = t;
+      else if (matchMedia("(prefers-color-scheme: dark)").matches) {
+        document.documentElement.dataset.theme = "dark";
+      }
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+  <div class="reading-progress" id="readingProgress" aria-hidden="true"></div>
+
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="../index.html">
+        <span class="brand-mark">R3</span>
+        <span>
+          <strong>RetailOps 360</strong>
+          <small>Fabric Master Course</small>
+        </span>
+      </a>
+
+      <nav class="side-nav" aria-label="Navegación del curso">
+        <p class="nav-label">Curso</p>
+        <a class="side-link" href="../index.html">Portada del curso</a>
+
+        <p class="nav-label">Fase 0 · Completada</p>
+        <span class="side-link is-complete">Días 01–03 · Fundamentos</span>
+
+        <p class="nav-label">Fase 1 · Ingesta</p>
+        <a class="side-link" href="../lessons/dia-04-data-factory-pipelines-i.html">Día 04 · Pipelines I</a>
+        <a class="side-link" href="../lessons/dia-05-ingesta-incremental.html">Día 05 · Ingesta incremental</a>
+        <a class="side-link" href="../lessons/dia-06-dataflow-gen2.html">Día 06 · Dataflow Gen2</a>
+        <a class="side-link" href="../lessons/dia-07-spark-notebooks-entornos.html">Día 07 · Spark y entornos</a>
+        <a class="side-link" href="../lessons/dia-08-orquestacion-senior.html">Día 08 · Orquestación senior</a>
+
+        <p class="nav-label">Fase 2 · Transformación</p>
+        <a class="side-link" href="../lessons/dia-09-modelado-lakehouse.html">Día 09 · Modelado en lakehouse</a>
+        <a class="side-link" href="../lessons/dia-10-pyspark-produccion.html">Día 10 · PySpark de producción</a>
+        <a class="side-link" href="../lessons/dia-11-performance-spark.html">Día 11 · Performance Spark</a>
+        <a class="side-link side-link--sub" href="../lessons/dia-11-performance-spark.html">Lección</a>
+        <a class="side-link side-link--sub" href="../exercises/dia-11-ejercicios.html">Laboratorio</a>
+        <a class="side-link side-link--sub is-active" href="dia-11-solucion.html" aria-current="page">Solución</a>
+        <a class="side-link is-locked" href="#" aria-disabled="true" tabindex="-1">Día 12 · Warehouse</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <p class="sidebar-note">Solo después de intentarlo. El valor está en comparar el razonamiento, no en copiar configuraciones.</p>
+        <button class="theme-toggle" type="button" aria-label="Cambiar tema" aria-pressed="false">
+          <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+          <span class="theme-toggle__label">Oscuro</span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="main" id="contenido">
+      <div class="topbar">
+        <div class="crumbs">
+          <span>Fase 2</span><span aria-hidden="true">/</span><span>Día 11</span><span aria-hidden="true">/</span><strong>Solución</strong>
+        </div>
+        <div class="topbar-meta">
+          <span class="read-time">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            30–40 min
+          </span>
+          <button class="theme-toggle" type="button" aria-label="Cambiar tema" aria-pressed="false">
+            <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+            <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+            <span class="theme-toggle__label">Oscuro</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="page-grid">
+        <article class="article">
+          <header class="hero">
+            <div class="hero-ornament" aria-hidden="true">S11</div>
+            <ul class="eyebrow">
+              <li class="chip chip--accent">Día 11 · Solución</li>
+              <li class="chip">Rúbrica senior</li>
+              <li class="chip chip--soft">Después de intentarlo</li>
+            </ul>
+            <h1>La solución no es “más rápido”. <em>Es saber por qué y a qué costo.</em></h1>
+            <p class="lede">
+              Hay muchas formas válidas de optimizar un job de Spark. Lo que separa
+              una respuesta junior de una Staff es la evidencia: línea base
+              reproducible, hipótesis clara, una variable por experimento, resultado
+              idéntico y un trade-off de costo/escritura documentado. La velocidad sin
+              explicación no es una mejora; es una suerte.
+            </p>
+
+            <div class="tldr">
+              <p class="tldr__label">Cómo leer esta página</p>
+              <p><strong>No copies.</strong> Compara. Pregúntate qué riesgo viste tú que aquí falta y qué supuesto tuyo no sobreviviría a 10x volumen o a un clúster compartido.</p>
+              <p><strong>Calibra.</strong> La rúbrica es 0–3 por criterio. Un 2 sólido es bueno; no necesitas 3 en todo para avanzar.</p>
+              <p><strong>Anota.</strong> Guarda una decisión que cambiarías después de leer. Ese es el aprendizaje real.</p>
+            </div>
+          </header>
+
+          <section class="section" id="enfoque">
+            <div class="section-head">
+              <span class="section-index">01</span>
+              <h2>Cómo aborda esto un Staff Engineer</h2>
+            </div>
+            <p>
+              Antes de las respuestas concretas, este es el orden mental que uso.
+              Sirve para cualquier job de Spark en Fabric, no solo para RetailOps.
+            </p>
+            <ol class="rail">
+              <li>
+                <span class="rail__dot">1</span>
+                <span class="rail__title">Define la pregunta y la línea base</span>
+                <span class="rail__body">¿Qué consulta o job, con qué datos, qué clúster y qué configuración? Mide mediana de duración, stage dominante, shuffle, spill, skew y layout. Sin “antes” no hay “después”.</span>
+              </li>
+              <li>
+                <span class="rail__dot">2</span>
+                <span class="rail__title">Separa trabajo, distribución, motor y layout</span>
+                <span class="rail__body">No mezcles causas. Un join sesgado, un SELECT * y 38.000 archivos se arreglan de formas distintas. Identifica la stage que domina antes de tocar nada.</span>
+              </li>
+              <li>
+                <span class="rail__dot">3</span>
+                <span class="rail__title">Reduce antes de acelerar</span>
+                <span class="rail__body">Filtro y column pruning tempranos, evitar driver, caching selectivo, UDFs nativas o vectorizadas. Menos datos y menos shuffle suelen ganar más que cualquier configuración.</span>
+              </li>
+              <li>
+                <span class="rail__dot">4</span>
+                <span class="rail__title">Cambia una variable y verifica correctitud</span>
+                <span class="rail__body">Un experimento por vez, mediana de varias corridas y comparación de resultado (conteo y suma). Si el número cambia, el experimento no vale aunque sea rápido.</span>
+              </li>
+              <li>
+                <span class="rail__dot">5</span>
+                <span class="rail__title">Decide por consumidor y documenta el costo</span>
+                <span class="rail__body">NEE, V-Order, clustering y resource profiles dependen del workload. Traduce tiempo y recursos a costo con supuestos, define rollback y guardrails operables.</span>
+              </li>
+            </ol>
+          </section>
+
+          <section class="section" id="m1">
+            <div class="section-head">
+              <span class="section-index">02</span>
+              <h2>Misión 01 · El notebook de 41 minutos</h2>
+            </div>
+
+            <h3>Cómo lo abordaría</h3>
+            <p>
+              Primero fijo el experimento y mido la línea base con configuración
+              completa. Después leo Spark UI/Advisor y el plan para separar causas.
+              Aplico filtro/column pruning temprano y elimino operaciones que traen
+              datos al driver o cachean de más. Luego evalúo NEE y layout, midiendo
+              cada cambio por separado y verificando que el resultado sea idéntico.
+            </p>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Artefacto</th><th scope="col">Qué debe contener</th><th scope="col">Cómo se evidencia</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">Ficha de experimento</th><td>Pregunta, métrica principal, datos, clúster, runtime, environment, configuración.</td><td>Notebook versionado + salida de configuración efectiva.</td></tr>
+                  <tr><th scope="row">Línea base</th><td>Duración mediana, stage dominante (% del total), mediana vs max tasks, shuffle, spill, bytes, archivos.</td><td>Spark UI + <code>DESCRIBE DETAIL</code> + tabla de 2–3 corridas.</td></tr>
+                  <tr><th scope="row">Plan físico</th><td>Exchange, BroadcastExchange, filtros empujados, columnas, UDFs y nodos NEE.</td><td><code>explain("formatted")</code> antes/después.</td></tr>
+                  <tr><th scope="row">Experimentos</th><td>Una variable por fila; hipótesis, cambio, resultado y decisión de mantener/revertir.</td><td>Tabla benchmark con mediana y correctitud.</td></tr>
+                  <tr><th scope="row">NEE</th><td>Habilitado o justificación de fallback/incompatibilidad; nodos nativos o alertas.</td><td>Plan con <code>*Transformer</code>/<code>NativeFileScan</code> y Spark Advisor.</td></tr>
+                  <tr><th scope="row">Layout</th><td>Archivos y tamaño antes/después; decisión de clustering, OPTIMIZE y V-Order por consumidor.</td><td><code>DESCRIBE DETAIL</code>, archivos escaneados y costo de escritura.</td></tr>
+                  <tr><th scope="row">Cierre</th><td>Resultado de correctitud, trade-off, rollback y límite de confianza del benchmark.</td><td>Comparación de conteo/suma y nota de decisión.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">Artefacto · configuración efectiva y plan</span>
+              </div>
+              <pre><code><span class="tok-com"># Captura lo mínimo para que el benchmark sea reproducible.</span>
+for key <span class="tok-key">in</span> [
+    <span class="tok-str">"spark.native.enabled"</span>,
+    <span class="tok-str">"spark.sql.adaptive.enabled"</span>,
+    <span class="tok-str">"spark.sql.adaptive.skewJoin.enabled"</span>,
+    <span class="tok-str">"spark.sql.shuffle.partitions"</span>,
+    <span class="tok-str">"spark.sql.autoBroadcastJoinThreshold"</span>,
+    <span class="tok-str">"spark.sql.files.maxPartitionBytes"</span>,
+    <span class="tok-str">"spark.sql.parquet.vorder.default"</span>,
+    <span class="tok-str">"spark.fabric.resourceProfile"</span>,
+]:
+    print(key, <span class="tok-str">"="</span>, spark.conf.get(key, <span class="tok-str">"&lt;default&gt;"</span>))
+
+df.explain(<span class="tok-str">"formatted"</span>)</code></pre>
+            </div>
+
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">Artefacto · benchmark con mediana y correctitud</span>
+              </div>
+              <pre><code>import statistics, time
+import pyspark.sql.functions as F
+
+<span class="tok-key">def</span> build_result():
+    <span class="tok-key">return</span> (
+        spark.table(<span class="tok-str">"silver.sales_clean"</span>)
+        .filter(F.col(<span class="tok-str">"sale_date"</span>) &gt;= F.lit(<span class="tok-str">"2026-12-01"</span>).cast(<span class="tok-str">"date"</span>))
+        .select(<span class="tok-str">"sale_date"</span>, <span class="tok-str">"store_id"</span>, <span class="tok-str">"product_id"</span>, <span class="tok-str">"quantity"</span>, <span class="tok-str">"amount"</span>)
+    )
+
+<span class="tok-key">def</span> run_benchmark(label, runs=3, table_out=None):
+    times = []
+    <span class="tok-key">for</span> i <span class="tok-key">in</span> range(runs):
+        t0 = time.perf_counter()
+        agg = (
+            build_result()
+            .groupBy(<span class="tok-str">"sale_date"</span>, <span class="tok-str">"store_id"</span>)
+            .agg(F.sum(<span class="tok-str">"amount"</span>).alias(<span class="tok-str">"revenue"</span>), F.count(<span class="tok-str">"*"</span>).alias(<span class="tok-str">"lines"</span>))
+        )
+        agg.write.format(<span class="tok-str">"delta"</span>).mode(<span class="tok-str">"overwrite"</span>).saveAsTable(table_out or f<span class="tok-str">"_bench.out_{label}_{i}"</span>)
+        times.append(time.perf_counter() - t0)
+    print(label, <span class="tok-str">"median_sec="</span>, round(statistics.median(times), 2), <span class="tok-str">"runs="</span>, [round(t, 2) <span class="tok-key">for</span> t <span class="tok-key">in</span> times])
+
+<span class="tok-com"># Correctitud: contar y sumar el output vs. el control original.</span>
+<span class="tok-key">def</span> checksum(table_name):
+    <span class="tok-key">return</span> spark.sql(f<span class="tok-str">"""
+      SELECT COUNT(*) AS rows, ROUND(COALESCE(SUM(revenue), 0), 2) AS revenue
+      FROM {table_name}
+    """</span>).first().asDict()</code></pre>
+            </div>
+
+            <h3>Lineamientos de decisión</h3>
+            <ul>
+              <li><strong>Filtro y column pruning:</strong> siempre primero; el resultado no cambia y suele reducir shuffle y memoria.</li>
+              <li><strong>Collect/toPandas:</strong> retíralos del pipeline; escribe a tabla, agrega antes o usa <code>display(df.limit(N))</code>.</li>
+              <li><strong>Caching:</strong> solo si el DataFrame se reutiliza; si lo usas, considera <code>MEMORY_AND_DISK</code> y <code>unpersist()</code>.</li>
+              <li><strong>AQE:</strong> verifica que esté activo; en Fabric lo está por defecto. Para skew, revisa <code>skewJoin.enabled</code> y si el join es compatible.</li>
+              <li><strong>NEE:</strong> habilítalo y verifica nodos nativos/alertas de fallback; si una UDF Python u otra función lo bloquea, decide reemplazo o acepta la limitación documentada.</li>
+              <li><strong>Layout:</strong> mide archivos con <code>DESCRIBE DETAIL</code>; compacta con objetivo 128 MB–1 GB y clustering solo si hay filtros recurrentes. V-Order según consumidor.</li>
+            </ul>
+
+            <h3>Lo que no haría</h3>
+            <ul>
+              <li>Duplicar el pool antes de saber si el cuello es skew o layout.</li>
+              <li>Cambiar AQE, NEE, particiones y V-Order en la misma corrida.</li>
+              <li>Declarar éxito con una sola corrida en frío.</li>
+              <li>Activar V-Order globalmente o en tablas de ingesta sin medir escritura.</li>
+              <li>Dejar NEE apagado para siempre por un fallo sin diagnosticar.</li>
+              <li>Presentar una mejora sin verificar conteo y suma del resultado.</li>
+            </ul>
+
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">Señales de un 3/3 en esta misión</p>
+                <p>
+                  Línea base reproducible con configuración; diagnóstico que nombra
+                  stage dominante y causa; al menos dos experimentos aislados con
+                  correctitud verificada; NEE revisado con evidencia; layout medido y
+                  V-Order decidido por consumidor; trade-off y rollback escritos.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="m2">
+            <div class="section-head">
+              <span class="section-index">03</span>
+              <h2>Misión 02 · La tienda que dobla la cola</h2>
+            </div>
+
+            <h3>Cómo lo abordaría</h3>
+            <p>
+              Primero confirmo el skew con métricas de tareas y distribución de claves.
+              Verifico AQE y <code>skewJoin.enabled</code>, pero no asumo que resuelve
+              todo: depende del tipo de join y de dónde está la clave. Pruebo primero
+              la mitigación menos invasiva (AQE/broadcast si aplica) y, si persiste,
+              salting o separación de la clave caliente. Siempre comparo el resultado
+              contra el control.
+            </p>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Opción</th><th scope="col">Cuándo sirve</th><th scope="col">Costo / riesgo</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">AQE skew join</th><td>Joins de shuffle compatibles; ya está activo AQE en Fabric y <code>skewJoin.enabled</code> es el lever.</td><td>No aplica a broadcast joins; no cubre todos los tipos de join/lados; puede no bastar en skew extremo o claves nulas masivas.</td></tr>
+                  <tr><th scope="row">Broadcast de dimensión</th><td>Dimensión pequeña (tiendas/productos) que cabe en memoria.</td><td>Si la dimensión no es pequeña, OOM; hay que verificar tamaño real.</td></tr>
+                  <tr><th scope="row">Salting</th><td>Clave caliente en join o groupBy; AQE no resuelve o el skew es extremo.</td><td>Añade columnas y crossJoin/replicación de la dimensión pequeña; hay que quitar el salt en el agregado final; overhead si se usa sin necesidad.</td></tr>
+                  <tr><th scope="row">Separar clave caliente</th><td>Pocas claves dominan el volumen; quieres tratar la tienda estrella aparte.</td><td>Más código y dos caminos que reconciliar; no debe excluir la tienda del resultado final.</td></tr>
+                  <tr><th scope="row">Repartition</th><td>Redistribuir carga cuando el número de particiones es inadecuado.</td><td>Shuffle adicional; no corrige un hot key por sí solo si la clave sigue yendo a una partición.</td></tr>
+                  <tr><th scope="row">Tratar nulos</th><td><code>store_id</code> nulo masivo crea una partición gigante.</td><td>Decisión de negocio: ¿los nulos se agrupan, se excluyen con reporte o se corrigen? Debe documentarse y reconciliarse.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">Artefacto · salting con verificación de correctitud</span>
+              </div>
+              <pre><code>from pyspark.sql import functions as F
+
+N_SALTS = 16
+
+<span class="tok-com"># 1) Control: resultado sin salting (guárdalo para comparar).</span>
+control = (
+    sales.join(dim_store, <span class="tok-str">"store_id"</span>, <span class="tok-str">"left"</span>)
+    .groupBy(<span class="tok-str">"store_id"</span>, <span class="tok-str">"product_id"</span>)
+    .agg(F.sum(<span class="tok-str">"amount"</span>).alias(<span class="tok-str">"revenue"</span>), F.count(<span class="tok-str">"*"</span>).alias(<span class="tok-str">"lines"</span>))
+)
+control.write.format(<span class="tok-str">"delta"</span>).mode(<span class="tok-str">"overwrite"</span>).saveAsTable(<span class="tok-str">"_bench.skew_control"</span>)
+
+<span class="tok-com"># 2) Salting en ambos lados del join.</span>
+sales_salted = sales.withColumn(<span class="tok-str">"salt"</span>, (F.rand(seed=42) * N_SALTS).cast(<span class="tok-str">"int"</span>))
+dim_salted = dim_store.crossJoin(spark.range(N_SALTS).withColumnRenamed(<span class="tok-str">"id"</span>, <span class="tok-str">"salt"</span>))
+
+salted = (
+    sales_salted.join(dim_salted, [<span class="tok-str">"store_id"</span>, <span class="tok-str">"salt"</span>], <span class="tok-str">"left"</span>)
+    .groupBy(<span class="tok-str">"store_id"</span>, <span class="tok-str">"product_id"</span>)
+    .agg(F.sum(<span class="tok-str">"amount"</span>).alias(<span class="tok-str">"revenue"</span>), F.count(<span class="tok-str">"*"</span>).alias(<span class="tok-str">"lines"</span>))
+)
+<span class="tok-com"># Nota: agrupamos por store_id/product_id SIN salt para no partir el total.</span>
+salted.write.format(<span class="tok-str">"delta"</span>).mode(<span class="tok-str">"overwrite"</span>).saveAsTable(<span class="tok-str">"_bench.skew_salted"</span>)
+
+<span class="tok-com"># 3) Correctitud: no debe haber diferencias en ninguna dirección.</span>
+diff1 = spark.table(<span class="tok-str">"_bench.skew_control"</span>).exceptAll(spark.table(<span class="tok-str">"_bench.skew_salted"</span>)).count()
+diff2 = spark.table(<span class="tok-str">"_bench.skew_salted"</span>).exceptAll(spark.table(<span class="tok-str">"_bench.skew_control"</span>)).count()
+<span class="tok-key">if</span> diff1 or diff2:
+    <span class="tok-key">raise</span> ValueError(f<span class="tok-str">"Salting cambió el resultado: diff1={diff1}, diff2={diff2}"</span>)</code></pre>
+            </div>
+
+            <h3>Lo que no haría</h3>
+            <ul>
+              <li>Excluir la tienda caliente del reporte o dejar los nulos fuera sin decisión de negocio.</li>
+              <li>Hacer salting solo en ventas y no en tiendas: el join pierde filas.</li>
+              <li>Agrupar por <code>(store_id, salt)</code> y presentar ese resultado como total por tienda.</li>
+              <li>Usar <code>repartition(2000)</code> sin mirar si el hot key sigue en la misma partición.</li>
+              <li>Concluir que “AQE está activo, entonces no puede haber skew”: AQE ayuda, pero no cubre todo.</li>
+            </ul>
+
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">Señales de un 3/3 en esta misión</p>
+                <p>
+                  Skew confirmado con evidencia; AQE y compatibilidad revisados;
+                  mitigación justificada con trade-off; correctitud verificada en
+                  ambas direcciones; mejora medida en skew (max/median) y duración, no
+                  solo en un número aislado; plan para 10x.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="m3">
+            <div class="section-head">
+              <span class="section-index">04</span>
+              <h2>Misión 03 · El costo subió 38% y el dashboard no abre</h2>
+            </div>
+
+            <h3>Cómo lo abordaría</h3>
+            <p>
+              Primero separo causas y contengo sin destruir evidencia. El dashboard es
+              un consumidor Direct Lake/read-heavy; la ingesta es write-heavy; silver
+              tiene una UDF Python. No existe una configuración única que optimice los
+              tres: hay que decidir por workload, medir y poner guardrails. Después de
+              contener, corrijo layout/código, repito el benchmark por workload y
+              presento costo estimado con supuestos y runbook.
+            </p>
+
+            <h3>Línea de tiempo del incidente</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Momento</th><th scope="col">Evento</th><th scope="col">Causa/candidato</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">Semana 1</th><td>Se activa V-Order en todas las tablas del workspace “para que el dashboard vuele”.</td><td>Las escrituras de ingesta/silver se vuelven más lentas; sube duración y se reescribe más.</td></tr>
+                  <tr><th scope="row">Semana 2</th><td>Se añade una UDF Python para normalizar categorías; alguien apaga NEE porque una celda falló.</td><td>Fallback/pérdida de aceleración en los workloads compatibles; el fallo no se diagnosticó.</td></tr>
+                  <tr><th scope="row">Semana 3</th><td>Se agrega <code>repartition(1)</code> antes de escribir gold “para tener un archivo” y no se programa mantenimiento.</td><td>Escritura serial y 38.000 archivos de 2 MB; dashboard lento y costo de escaneo alto.</td></tr>
+                  <tr><th scope="row">Semana 4</th><td>Dos notebooks hacen <code>collect()</code> para mostrar totales; se duplica el pool para “compensar”.</td><td>Driver pressure + más nodos y duración alta = costo +38% (hipótesis a validar con Capacity Metrics).</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>Decisiones por consumidor</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Workload / tabla</th><th scope="col">Decisión razonada</th><th scope="col">Por qué</th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Gold consumido por Direct Lake (dashboard)</th>
+                    <td>Evaluar V-Order en la tabla (o resource profile <code>readHeavyForPBI</code>), clustering por <code>sale_date</code>/<code>store_id</code>, <code>OPTIMIZE</code> programado y adaptive target file size.</td>
+                    <td>Es read-heavy y se beneficia de lectura rápida y file skipping; medir el costo de escritura de gold.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Ingesta / silver write-heavy</th>
+                    <td>Mantener V-Order off (o <code>writeHeavy</code>), auto compaction para lotes frecuentes, tamaño de archivo sano; evitar reescritura total.</td>
+                    <td>El consumidor principal es escritura; V-Order encarece lo que más corre. Compactar después, no en cada micro-lote si es inviable.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Notebook silver con UDF Python</th>
+                    <td>Reescribir la normalización de categorías con funciones nativas de Spark; si es inevitable, Pandas UDF/Scala UDF y verificar fallback. Habilitar NEE y revisar plan/Advisor.</td>
+                    <td>Elimina overhead JVM↔Python y permite offload; si una parte hace fallback, queda documentado y acotado.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Notebooks exploratorios</th>
+                    <td>Overrides de sesión documentados y temporales; no cambiar el environment compartido para una exploración.</td>
+                    <td>Evita blast radius sobre producción; la configuración estándar vive versionada en environment.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Configuración global</th>
+                    <td>Quitar V-Order global; dejar <code>writeHeavy</code> como default y usar overrides/recursos por workload; NEE habilitado donde aplique y documentar fallback.</td>
+                    <td>Un environment compartido afecta a todos; la decisión por workload reduce el riesgo de arreglar uno y romper otro.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-head__file">Artefacto · diagnóstico de NEE y layout</span>
+              </div>
+              <pre><code><span class="tok-com"># 1) Plan: ¿hay nodos nativos o todo quedó en JVM? Busca BatchEvalPython/UDF.</span>
+df.explain(<span class="tok-str">"formatted"</span>)
+
+<span class="tok-com"># 2) Layout de las tablas involucradas.</span>
+<span class="tok-key">for</span> t <span class="tok-key">in</span> [<span class="tok-str">"silver.sales_clean"</span>, <span class="tok-str">"gold.sales_daily"</span>]:
+    d = spark.sql(f<span class="tok-str">"DESCRIBE DETAIL {t}"</span>).first()
+    avg_mb = (d[<span class="tok-str">"sizeInBytes"</span>] / d[<span class="tok-str">"numFiles"</span>] / (1024**2)) <span class="tok-key">if</span> d[<span class="tok-str">"numFiles"</span>] <span class="tok-key">else</span> 0
+    print(t, <span class="tok-str">"files="</span>, d[<span class="tok-str">"numFiles"</span>], <span class="tok-str">"avg_mb="</span>, round(avg_mb, 2))
+
+<span class="tok-com"># 3) Compactación controlada de gold con target adaptativo.</span>
+spark.conf.set(<span class="tok-str">"spark.microsoft.delta.adaptiveTargetFileSize.enabled"</span>, <span class="tok-str">"true"</span>)
+spark.sql(<span class="tok-str">"OPTIMIZE gold.sales_daily"</span>)
+
+<span class="tok-com"># 4) V-Order solo en la tabla read-heavy que lo justifica, medido aparte.</span>
+<span class="tok-com"># spark.sql("ALTER TABLE gold.sales_daily SET TBLPROPERTIES ('delta.parquet.vorder.enabled' = 'true')")</span>
+<span class="tok-com"># spark.sql("OPTIMIZE gold.sales_daily VORDER")</span>
+
+<span class="tok-com"># 5) VACUUM: primero DRY RUN, retención compatible con auditoría/time travel.</span>
+spark.sql(<span class="tok-str">"VACUUM gold.sales_daily DRY RUN"</span>)</code></pre>
+            </div>
+
+            <h3>Contención, orden de acciones y rollback</h3>
+            <ol>
+              <li><strong>Contener:</strong> revertir el cambio global de V-Order si está degradando la ingesta; no borrar datos ni configuraciones de evidencia; comunicar a los consumidores.</li>
+              <li><strong>Dashboards a tiempo:</strong> priorizar la compactación de gold y la reducción de <code>repartition(1)</code> y <code>collect()</code>; si hace falta, ejecutar una compactación puntual con ventana y verificar antes/después.</li>
+              <li><strong>Corregir código:</strong> reemplazar la UDF Python por funciones nativas; quitar <code>repartition(1)</code>; reemplazar <code>collect()</code> por escritura o <code>display(df.limit(N))</code>.</li>
+              <li><strong>NEE:</strong> reactivarlo en un alcance controlado, revisar plan/Advisor; dejar documentado qué operaciones hacen fallback y por qué.</li>
+              <li><strong>Medir por workload:</strong> dashboard (lectura), ingesta (escritura) y silver (transformación) con sus propias métricas; verificar datos correctos.</li>
+              <li><strong>Guardrails:</strong> environment versionado, PR checklist para V-Order/repartition/collect, alertas de archivos/duración y revisión periódica de Run Series/Spark Advisor.</li>
+            </ol>
+
+            <h3>Costo estimado con supuestos (no inventar cifras)</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Supuesto</th><th scope="col">Cómo se calcula/valida</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">Duración y recursos actuales</th><td>Medir duración por workload en Monitoring Hub y tamaño de clúster/consumo en Capacity Metrics app (Día 20–21). El “38%” del reporte debe verificarse contra facturación/consumo real, no asumirse.</td></tr>
+                  <tr><th scope="row">Reducción de duración</th><td>Si tras corregir layout/código un job tarda X% menos con el mismo clúster, el consumo de ese workload se reduce aproximadamente en esa proporción, sujeto a overhead de arranque y concurrencia. Etiquetar como estimación y medir.</td></tr>
+                  <tr><th scope="row">Costo de compactar/clusterizar</th><td>OPTIMIZE consume escritura/CPU adicional; si se ejecuta con menos frecuencia y con clustering incremental en Runtime 2.0, el costo por corrida baja. Comparar tiempo de mantenimiento vs ahorro de lectura.</td></tr>
+                  <tr><th scope="row">Costo de V-Order</th><td>Más tiempo de escritura en tablas donde se activa; solo se justifica si el consumidor read-heavy ahorra más de lo que cuesta escribir. Medir ambos lados.</td></tr>
+                  <tr><th scope="row">Reducir nodos</th><td>Un clúster más pequeño puede bajar costo pero aumentar duración; validar que sigue cumpliendo la ventana/SLA antes de reducir. No prometer ahorro sin benchmark.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>Runbook y métricas</h3>
+            <ol>
+              <li><strong>Detectar:</strong> alerta por duración &gt; umbral, archivos &gt; umbral, archivos escaneados, fallback de NEE o costo de capacidad anómalo.</li>
+              <li><strong>Contener:</strong> rollback de configuración global al último environment conocido; pausar cambios, no borrar evidencia.</li>
+              <li><strong>Diagnosticar:</strong> comparar runs (Run Series/Compare Runs), Spark UI/Advisor, plan, layout de tablas, configuración efectiva.</li>
+              <li><strong>Reparar:</strong> corregir código/layout/config por workload con un cambio a la vez y benchmark.</li>
+              <li><strong>Validar:</strong> resultado idéntico, ventana cumplida, sin regresión en ingesta ni en dashboard.</li>
+              <li><strong>Comunicar:</strong> impacto, causa, cambios, métricas antes/después y próximos pasos.</li>
+              <li><strong>Prevenir:</strong> environment versionado, PR checklist, revisión periódica de tendencia y capacitación del equipo.</li>
+            </ol>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Métrica</th><th scope="col">Umbral sugerido</th><th scope="col">Acción</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">Duración mediana del job de cierre</th><td>&gt; 1,5x la línea base o &gt; SLA</td><td>Investigar regresión; revisar stage dominante y configuración.</td></tr>
+                  <tr><th scope="row">Archivos por tabla gold</th><td>&gt; umbral acordado o tamaño medio &lt; 64 MB</td><td>Programar OPTIMIZE/clustering y revisar patrón de escritura.</td></tr>
+                  <tr><th scope="row">Skew (max/median task time)</th><td>&gt; 5x en stage crítica</td><td>Revisar AQE/skewJoin, claves calientes y mitigación.</td></tr>
+                  <tr><th scope="row">Fallback de NEE</th><td>Cualquier alerta repetida en workload crítico</td><td>Revisar operador/UDF; documentar o corregir.</td></tr>
+                  <tr><th scope="row">Consumo de capacidad / costo</th><td>Desviación &gt; 20% vs. tendencia</td><td>Correlacionar con duración, nodos y cambios de configuración en Capacity Metrics.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>Lo que no haría</h3>
+            <ul>
+              <li>Dejar V-Order activo globalmente o en tablas write-heavy sin medir.</li>
+              <li>Mantener NEE apagado para todo el workspace por una sola celda que fallaba.</li>
+              <li>Aplicar un único resource profile a todos los workloads.</li>
+              <li>Ejecutar <code>OPTIMIZE FULL</code>, <code>VACUUM</code> agresivo o cambios de configuración en producción sin ventana y validación.</li>
+              <li>Prometer un ahorro exacto del 38% o un “50% menos de costo” sin medición ni supuestos.</li>
+              <li>Subir el pool como primera medida sin descartar skew, layout, UDF y trabajo innecesario.</li>
+              <li>Usar Autotune (Preview y limitado a Runtime 1.2) como dependencia en Runtime 2.0.</li>
+            </ul>
+
+            <div class="callout callout--key">
+              <div class="callout__icon" aria-hidden="true">i</div>
+              <div>
+                <p class="callout__title">Señales de un 3/3 en esta misión</p>
+                <p>
+                  Causas separadas y evidenciadas; contención con rollback;
+                  decisiones distintas para dashboard read-heavy, ingesta write-heavy
+                  y notebook con UDF; NEE verificada; layout medido antes/después;
+                  costo estimado con supuestos y método de validación; guardrails y
+                  runbook con métricas y umbral.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="rubrica">
+            <div class="section-head">
+              <span class="section-index">05</span>
+              <h2>Rúbrica senior</h2>
+            </div>
+            <p>
+              Seis criterios, 0–3 cada uno. El curso considera aprobado un promedio
+              ≥ 2,5 y ningún criterio en 0. No es una nota escolar: es una
+              calibración para saber qué reforzar antes del Día 12.
+            </p>
+
+            <div class="rubric">
+              <div class="rubric__row rubric__row--head">
+                <span>Criterio</span><span>Puntos</span><span>Qué mira un Staff</span>
+              </div>
+              <div class="rubric__row">
+                <span>Corrección técnica</span><span class="rubric__score">0–3</span><span>Une línea base reproducible, diagnóstico de stage/plan, cambios aislados y resultado idéntico verificado.</span>
+              </div>
+              <div class="rubric__row">
+                <span>Trade-offs</span><span class="rubric__score">0–3</span><span>Compara escalar vs optimizar, NEE vs fallback, V-Order vs costo de escritura, clustering vs partición y caching vs recomputar.</span>
+              </div>
+              <div class="rubric__row">
+                <span>Operación</span><span class="rubric__score">0–3</span><span>Runbook, rollback, guardrails, revisión de Advisor/Run Series y mantenimiento programado.</span>
+              </div>
+              <div class="rubric__row">
+                <span>Costo y performance</span><span class="rubric__score">0–3</span><span>Mide duración, shuffle, spill, skew y layout; estima costo con supuestos explícitos y método de validación.</span>
+              </div>
+              <div class="rubric__row">
+                <span>Seguridad y gobierno</span><span class="rubric__score">0–3</span><span>Configuración versionada en environment, blast radius controlado, retención de VACUUM compatible con auditoría y datos sintéticos.</span>
+              </div>
+              <div class="rubric__row">
+                <span>Comunicación</span><span class="rubric__score">0–3</span><span>Explica en 90 segundos la causa, la acción, el antes/después y el trade-off con evidencia; distingue estimación de medición.</span>
+              </div>
+            </div>
+
+            <div class="score-scale">
+              <div class="score score--top">
+                <strong>2.5–3.0</strong>
+                <span>Staff: operable y defendible. Ningún criterio en 0.</span>
+              </div>
+              <div class="score">
+                <strong>2.0–2.4</strong>
+                <span>Sólido: funciona, pero falta un trade-off o una métrica.</span>
+              </div>
+              <div class="score">
+                <strong>1.0–1.9</strong>
+                <span>Junior: el camino feliz funciona; la operación queda para después.</span>
+              </div>
+              <div class="score score--low">
+                <strong>0–0.9</strong>
+                <span>Rehacer: no hay línea base, diagnóstico ni verificación de correctitud.</span>
+              </div>
+            </div>
+
+            <h3>Qué mide cada misión</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Misión</th><th scope="col">Foco principal</th><th scope="col">Señal de 3/3</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">01 · Notebook lento</th><td>Línea base, plan, NEE y benchmark.</td><td>Mediana reproducible, cambios aislados, correctitud, NEE y layout medidos.</td></tr>
+                  <tr><th scope="row">02 · Tienda caliente</th><td>Skew, AQE y salting.</td><td>Skew evidenciado, mitigación justificada, resultado idéntico vs control.</td></tr>
+                  <tr><th scope="row">03 · Costo +38%</th><td>Incidente, decisión por consumidor y guardrails.</td><td>Causas separadas, contención/rollback, decisiones por workload, costo con supuestos y runbook.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="callout callout--staff">
+              <div class="callout__icon" aria-hidden="true">★</div>
+              <div>
+                <p class="callout__title">Las cinco señales de una respuesta Staff</p>
+                <p>
+                  1) Línea base reproducible y mediana. 2) Diagnóstico que separa
+                  causas y cita evidencia. 3) Resultado idéntico verificado. 4)
+                  Decisiones de motor/layout por consumidor con trade-off. 5) Costo
+                  estimado con supuestos, guardrails y runbook. Si falta una, todavía
+                  hay margen.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="cierre">
+            <div class="section-head">
+              <span class="section-index">06</span>
+              <h2>Qué sigue</h2>
+            </div>
+            <p>
+              El Día 12 entra en Fabric Data Warehouse: T-SQL sobre Delta sin mitos.
+              Llegas con un job Spark medido, un layout entendido y una idea clara de
+              cuánto cuesta leer y escribir. Ahora compararemos motores: arquitectura
+              del warehouse, superficie T-SQL, CTAS, DML, MERGE, SQL analytics
+              endpoint, estadísticas, clonación/time travel y cuándo NO usar warehouse.
+            </p>
+            <div class="callout callout--exam">
+              <div class="callout__icon" aria-hidden="true">DP</div>
+              <div>
+                <p class="callout__title">Antes de cerrar, responde en voz alta</p>
+                <p>
+                  “¿Cómo diagnosticas un job de Spark lento y cómo demuestras que tu
+                  optimización es real y segura?” Si tu respuesta menciona línea base,
+                  Spark UI/Advisor, plan, skew/shuffle, NEE verificado, layout/V-Order
+                  por consumidor y benchmark con correctitud, estás listo para seguir.
+                </p>
+              </div>
+            </div>
+
+            <div class="hero-actions">
+              <a class="btn btn--primary" href="../lessons/dia-11-performance-spark.html">
+                Volver a la lección
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+              </a>
+              <a class="btn btn--ghost" href="../exercises/dia-11-ejercicios.html">Repetir el laboratorio</a>
+            </div>
+          </section>
+
+          <section class="section" id="referencias">
+            <div class="section-head">
+              <span class="section-index">07</span>
+              <h2>Referencias</h2>
+            </div>
+            <p><strong>Docs verificadas:</strong> 2026-12-14.</p>
+            <ul>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/native-execution-engine-overview" target="_blank" rel="noopener noreferrer">Native execution engine for Fabric Data Engineering</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/spark-monitoring-best-practices" target="_blank" rel="noopener noreferrer">Spark monitoring and performance optimization best practices</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/troubleshoot-spark-memory-performance" target="_blank" rel="noopener noreferrer">Troubleshoot Spark memory and performance issues</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/spark-monitor-debug" target="_blank" rel="noopener noreferrer">Notebook contextual monitoring and debugging</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/spark-best-practices-basics" target="_blank" rel="noopener noreferrer">Spark Basics</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/spark-best-practices-capacity-planning" target="_blank" rel="noopener noreferrer">Fabric Spark capacity and cluster planning</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/autotune" target="_blank" rel="noopener noreferrer">Configure autotune for Apache Spark (Preview)</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/delta-optimization-and-v-order" target="_blank" rel="noopener noreferrer">Optimize Delta tables with V-Order</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/liquid-clustering" target="_blank" rel="noopener noreferrer">Liquid clustering</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/table-compaction" target="_blank" rel="noopener noreferrer">Table compaction</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/delta-lake-partitioning" target="_blank" rel="noopener noreferrer">Partitioning for Delta tables</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/delta-lake-vacuum" target="_blank" rel="noopener noreferrer">VACUUM Delta tables</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/fabric/data-engineering/low-shuffle-merge" target="_blank" rel="noopener noreferrer">Low shuffle merge optimization on Delta tables</a></li>
+              <li><a href="https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/dp-700" target="_blank" rel="noopener noreferrer">DP-700 study guide</a></li>
+            </ul>
+          </section>
+
+          <nav class="lesson-nav" aria-label="Navegación">
+            <a href="../exercises/dia-11-ejercicios.html">
+              <span class="lesson-nav__dir">Anterior</span>
+              <span class="lesson-nav__title">Laboratorio del Día 11</span>
+            </a>
+            <a href="../index.html#recorrido">
+              <span class="lesson-nav__dir">Siguiente</span>
+              <span class="lesson-nav__title">Próximamente · Día 12</span>
+            </a>
+          </nav>
+
+          <footer class="site-footer">
+            <span>RetailOps 360 · Microsoft Fabric Master Course · <span data-year>2026</span></span>
+            <div class="site-footer__links">
+              <a href="../lessons/dia-11-performance-spark.html">Lección</a>
+              <a href="../exercises/dia-11-ejercicios.html">Laboratorio</a>
+              <a href="../index.html">Portada</a>
+            </div>
+          </footer>
+        </article>
+
+        <aside class="toc" aria-label="En esta solución">
+          <p class="toc__label">En esta solución</p>
+          <ul>
+            <li><a href="#enfoque">Cómo se aborda</a></li>
+            <li><a href="#m1">01 · Notebook lento</a></li>
+            <li><a href="#m2">02 · Tienda caliente</a></li>
+            <li><a href="#m3">03 · Costo +38%</a></li>
+            <li><a href="#rubrica">Rúbrica</a></li>
+            <li><a href="#cierre">Qué sigue</a></li>
+            <li><a href="#referencias">Referencias</a></li>
+          </ul>
+          <a class="toc__back" href="#contenido">Volver arriba ↑</a>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <script src="../assets/course.js"></script>
+</body>
+</html>
